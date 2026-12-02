@@ -8,9 +8,9 @@ import { useThemeMode } from '@/context/theme-context';
 export default function AppTabs() {
   const { colorScheme } = useThemeMode();
   const colors = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
-  const { isAuthenticated, isSuperAdminPrincipal, isAgentMobilier } = useAuth();
+  const { isAuthenticated, isSuperAdmin, isAgentMobilier } = useAuth();
 
-  if (isAuthenticated && isSuperAdminPrincipal) {
+  if (isAuthenticated && isSuperAdmin) {
     return <Slot />;
   }
 

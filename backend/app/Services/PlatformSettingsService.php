@@ -161,10 +161,17 @@ class PlatformSettingsService
      */
     public function getPublicConfig(): array
     {
+        $paymentsEnabled = (bool) config('payments.enabled', false);
+
         return [
             'platform_name' => $this->getString('platform_name', 'E-Mobilier'),
             'platform_legal_name' => $this->getString('platform_legal_name', 'E-MOBILIER SARL (Bénin)'),
             'currency' => 'FCFA',
+            'payments_enabled' => $paymentsEnabled,
+            'payments_disabled_message' => (string) config(
+                'payments.disabled_message',
+                'Les paiements sont temporairement indisponibles sur la plateforme.'
+            ),
             'tarifs' => $this->getTarifs(),
             'contact' => [
                 'phone' => $this->getString('support_phone', '+229 01 97 00 11 22'),

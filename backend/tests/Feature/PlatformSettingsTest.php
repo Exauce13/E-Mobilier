@@ -145,7 +145,9 @@ class PlatformSettingsTest extends TestCase
             ->assertJsonPath('data.tarifs.visite', 600)
             ->assertJsonPath('data.tarifs.deblocage_coordonnees', 75);
 
-        // Vérifier propagation sur /api/paiements/initier (Server-Side Price Authority)
+        // Vérifier propagation sur /api/paiements/initier (Server-Side Price Authority lorsque paiements activés)
+        \Illuminate\Support\Facades\Config::set('payments.enabled', true);
+
         $client = User::create([
             'name' => 'Client',
             'prenom' => 'TarifTest',

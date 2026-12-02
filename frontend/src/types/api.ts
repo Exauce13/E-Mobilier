@@ -1,5 +1,6 @@
 export type PropertyTypeBackend = 'parcelle' | 'maison' | 'chambre';
 export type TransactionTypeBackend = 'vente' | 'location';
+export type RentalPeriodBackend = 'mensuel' | 'trimestriel' | 'semestriel' | 'annuel';
 export type PropertyStatusBackend = 'pending' | 'pending_payment' | 'published' | 'rejected' | 'sold_rented';
 
 export interface PaginationMeta {
@@ -25,13 +26,38 @@ export interface PropertyMediaItem {
   created_at?: string;
 }
 
+export type ParcelleDocumentType =
+  | 'convention_vente'
+  | 'permis_habiter'
+  | 'attestation_recasement'
+  | 'titre_foncier'
+  | 'certificat_etat_lieux';
+
+export const PARCELLE_DOCUMENT_OPTIONS: {
+  key: ParcelleDocumentType;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { key: 'convention_vente', label: 'Convention de vente', shortLabel: 'Convention de vente' },
+  { key: 'permis_habiter', label: "Permis d'habiter", shortLabel: "Permis d'habiter" },
+  { key: 'attestation_recasement', label: 'Attestation de recasement', shortLabel: 'Attestation de recasement' },
+  { key: 'titre_foncier', label: 'Titre foncier', shortLabel: 'Titre foncier' },
+  { key: 'certificat_etat_lieux', label: "Certificat d'État des lieux (CEC)", shortLabel: 'CEC' },
+];
+
 export interface PropertyDocumentItem {
   id: number;
   propriete_id?: number;
   document_type?: string;
+  document_label?: string;
   type?: string;
   nom?: string;
+  original_name?: string | null;
+  mime_type?: string | null;
+  file_size?: number | null;
+  uploaded_by?: number | null;
   document_url?: string;
+  download_url?: string;
   url_consultation?: string;
   created_at?: string;
 }
@@ -62,6 +88,7 @@ export interface PropertyUserSummary {
 export interface BackendProperty {
   id: number;
   user_id: number;
+  author_role?: string | null;
   zone_id?: number | null;
   type: PropertyTypeBackend;
   transaction_type: TransactionTypeBackend;
@@ -74,12 +101,18 @@ export interface BackendProperty {
   surface?: number | string | null;
   nombres_chambres?: number | null;
   avance_mois?: number | null;
+  rental_period?: RentalPeriodBackend | string | null;
+  rental_duration_min?: number | null;
+  rental_conditions?: string | null;
+  parcelle_usage?: string | null;
   prix: number | string;
   is_negotiable?: boolean;
   description?: string | null;
   status: PropertyStatusBackend | string;
+  published_at?: string | null;
   motif_rejet?: string | null;
   is_unlocked?: boolean;
+  payments_enabled?: boolean;
   unlock_fee?: number;
   visit_fee?: number;
   media?: PropertyMediaItem[];
@@ -764,6 +797,8 @@ export interface PublicPlatformConfig {
   platform_name: string;
   platform_legal_name: string;
   currency: string;
+  payments_enabled: boolean;
+  payments_disabled_message?: string;
   tarifs: PlatformTarifs;
   contact: {
     phone: string;

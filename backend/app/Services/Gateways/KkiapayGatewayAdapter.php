@@ -104,6 +104,15 @@ class KkiapayGatewayAdapter implements PaymentGatewayInterface
      */
     public function verifyTransaction(string $transactionId, int $expectedAmount = 0): array
     {
+        if (! config('payments.enabled', false)) {
+            return $this->failureResult(
+                trim($transactionId),
+                'PAYMENTS_DISABLED',
+                (string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'),
+                503
+            );
+        }
+
         $transactionId = trim($transactionId);
 
         if ($transactionId === '') {
@@ -342,6 +351,16 @@ class KkiapayGatewayAdapter implements PaymentGatewayInterface
 
     public function initiatePayout(string $beneficiaryAccount, float $amount, string $reference, array $metadata = []): array
     {
+        if (! config('payments.enabled', false)) {
+            return [
+                'success' => false,
+                'payout_id' => null,
+                'status' => 'PAYMENTS_DISABLED',
+                'message' => (string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'),
+                'raw' => [],
+            ];
+        }
+
         if (app()->environment('testing')) {
             return [
                 'success' => true,

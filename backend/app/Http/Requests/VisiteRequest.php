@@ -57,11 +57,17 @@ class VisiteRequest extends FormRequest
      */
     public function rules(): array
     {
+        $paymentsEnabled = (bool) config('payments.enabled', false);
+
         return [
             'property_id' => ['required', 'integer', 'exists:proprietes,id'],
             'scheduled_date' => ['required', 'date', 'after:now'],
-            'kkiapay_transaction_id' => ['required_without:payment_reference', 'nullable', 'string'],
-            'payment_reference' => ['required_without:kkiapay_transaction_id', 'nullable', 'string'],
+            'kkiapay_transaction_id' => $paymentsEnabled
+                ? ['required_without:payment_reference', 'nullable', 'string']
+                : ['nullable', 'string'],
+            'payment_reference' => $paymentsEnabled
+                ? ['required_without:kkiapay_transaction_id', 'nullable', 'string']
+                : ['nullable', 'string'],
         ];
     }
 

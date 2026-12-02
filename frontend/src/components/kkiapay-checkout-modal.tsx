@@ -74,7 +74,7 @@ export function KkiapayCheckoutModal({
 }: KkiapayCheckoutModalProps) {
   const theme = useTheme();
   const { user } = useAuth();
-  const { tarifs } = usePlatformConfig();
+  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
 
   const [cguDoc, setCguDoc] = useState<LegalDocumentItem | null>(null);
   const [cguExpanded, setCguExpanded] = useState(false);
@@ -166,7 +166,7 @@ export function KkiapayCheckoutModal({
     };
     void loadCgu();
 
-    if (Platform.OS === 'web') {
+    if (Platform.OS === 'web' && paymentsEnabled) {
       void preloadWebSdk(false);
     }
 
@@ -175,7 +175,7 @@ export function KkiapayCheckoutModal({
       resetKkiapayWebListeners();
       closeKkiapayWebWidgetIfOpen();
     };
-  }, [visible, preloadWebSdk]);
+  }, [visible, preloadWebSdk, paymentsEnabled]);
 
   const verifyWithBackend = useCallback(
     async (txId: string, activeInit: PaymentInitData) => {
@@ -331,6 +331,10 @@ export function KkiapayCheckoutModal({
   }, []);
 
   const handleStartPayment = async () => {
+    if (!paymentsEnabled) {
+      setErrorMsg(paymentsDisabledMessage);
+      return;
+    }
     if (startingPaymentRef.current || phase === 'initiating' || phase === 'verifying' || phase === 'widget_open') {
       return;
     }
@@ -622,7 +626,24 @@ export function KkiapayCheckoutModal({
           </Pressable>
         </View>
 
-        {showNativeWebView && initData ? (
+        {!paymentsEnabled ? (
+          <ScrollView contentContainerStyle={styles.content}>
+            <View style={[styles.statusCard, { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' }]}>
+              <AlertTriangle size={34} color="#D97706" strokeWidth={2.2} />
+              <Text style={[styles.statusTitle, { color: '#92400E' }]}>
+                Paiements temporairement indisponibles
+              </Text>
+              <Text style={[styles.statusSub, { color: '#92400E' }]}>
+                {paymentsDisabledMessage}
+              </Text>
+              <Pressable
+                onPress={onClose}
+                style={[styles.primaryBtn, { backgroundColor: theme.navy, width: '100%' }]}>
+                <Text style={styles.primaryBtnText}>Fermer</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        ) : showNativeWebView && initData ? (
           <View style={styles.webviewContainer}>
             <WebView
               originWhitelist={['*']}

@@ -266,7 +266,8 @@ class ClientSpaceAndNavigationTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'cancelled');
 
-        // Les routes de paiement backend restent pleinement opérationnelles (non supprimées)
+        // Les routes de paiement backend restent pleinement opérationnelles lorsque PAYMENTS_ENABLED=true
+        \Illuminate\Support\Facades\Config::set('payments.enabled', true);
         $this->actingAs($this->clientA, 'sanctum')->getJson('/api/kkiapay/config')->assertStatus(200);
         $this->actingAs($this->clientA, 'sanctum')->getJson('/api/mes-paiements')->assertStatus(200);
     }

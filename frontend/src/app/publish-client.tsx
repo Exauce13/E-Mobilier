@@ -11,14 +11,16 @@ import { formatFcfa } from '@/types/property';
 export default function PublishClientScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { tarifs } = usePlatformConfig();
+  const { tarifs, paymentsEnabled } = usePlatformConfig();
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScreenHeader
         title="Publier un bien (Client)"
         subtitle={
-          tarifs
+          !paymentsEnabled
+            ? 'Particulier / Propriétaire • Paiements temporairement désactivés'
+            : tarifs
             ? `Particulier / Propriétaire • ${formatFcfa(tarifs.post_client)}`
             : 'Particulier / Propriétaire'
         }

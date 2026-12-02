@@ -11,12 +11,15 @@ use App\Models\Proprietes;
 use App\Models\Proprietes_document;
 use App\Models\Proprietes_media;
 use App\Models\User;
+use App\Models\Zone;
+use App\Services\AuditService;
 use App\Services\KkiapayService;
 use App\Services\PlatformSettingsService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -52,6 +55,11 @@ class PosteController extends Controller
         // Filtre optionnel par statut (pending, published, sold_rented, etc.)
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));
+        }
+
+        // Filtre optionnel par type de bien (parcelle, maison, chambre)
+        if ($request->filled('type') || $request->filled('property_type')) {
+            $query->where('type', $request->input('type', $request->input('property_type')));
         }
 
         // Filtre optionnel par type de transaction (vente, location)
@@ -143,12 +151,18 @@ class PosteController extends Controller
             }
         }
 
-        // Filtres commodités & accessibilité
+        // Filtres commodités, accessibilité & modalités location/parcelle
         if ($request->filled('eau_courant')) {
             $query->where('eau_courant', $like, '%' . $request->input('eau_courant') . '%');
         }
         if ($request->filled('accessibilite')) {
             $query->where('accessibilite', $like, '%' . $request->input('accessibilite') . '%');
+        }
+        if ($request->filled('rental_period')) {
+            $query->where('rental_period', $request->input('rental_period'));
+        }
+        if ($request->filled('parcelle_usage')) {
+            $query->where('parcelle_usage', $like, '%' . $request->input('parcelle_usage') . '%');
         }
 
         // Recherche multi-critères globale
@@ -160,7 +174,9 @@ class PosteController extends Controller
                     ->orWhere('quartier', $like, "%{$search}%")
                     ->orWhere('description', $like, "%{$search}%")
                     ->orWhere('accessibilite', $like, "%{$search}%")
-                    ->orWhere('eau_courant', $like, "%{$search}%");
+                    ->orWhere('eau_courant', $like, "%{$search}%")
+                    ->orWhere('parcelle_usage', $like, "%{$search}%")
+                    ->orWhere('rental_conditions', $like, "%{$search}%");
             });
         }
 
@@ -214,8 +230,8 @@ class PosteController extends Controller
             ], 404);
         }
 
-        // Vérifier l'autorisation si la propriété n'est pas encore publiée
-        if ($propriete->status !== 'published' && (! $user || ($propriete->user_id !== $user->id && ! $user->isAnyAdmin()))) {
+        // Vérifier l'autorisation via ProprietePolicy
+        if (! Gate::forUser($user)->allows('view', $propriete)) {
             return response()->json([
                 'success' => false,
                 'message' => "Vous n'avez pas l'autorisation d'accéder à cette annonce.",
@@ -234,6 +250,18 @@ class PosteController extends Controller
      */
     public function debloquerDetails(Request $request, int|string $id): JsonResponse
     {
+        if (! config('payments.enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'PAYMENTS_DISABLED',
+                'payments_enabled' => false,
+                'message' => (string) config(
+                    'payments.disabled_message',
+                    'Les paiements sont temporairement indisponibles sur la plateforme.'
+                ),
+            ], 503);
+        }
+
         $user = $request->user();
 
         if (! $user) {
@@ -407,18 +435,22 @@ class PosteController extends Controller
         $isOwner = $user && $propriete->user_id === $user->id;
         $isAdmin = $user && $user->isAnyAdmin();
         $canSeeOwnerContact = $isOwner || ($user && $user->isSuperAdminPrincipal());
+        $paymentsEnabled = (bool) config('payments.enabled', false);
         $hasPaidView = $user ? Paiement_vue::where('client_id', $user->id)
             ->where('property_id', $propriete->id)
             ->exists() : false;
 
-        $isUnlocked = $isOwner || $isAdmin || $hasPaidView;
+        // Lorsque PAYMENTS_ENABLED=false, l'utilisateur ne doit pas être bloqué par le paywall 50 F
+        // pour consulter la fiche détaillée (sans simuler aucun paiement ni exposer les contacts directs).
+        $isUnlocked = $isOwner || $isAdmin || $hasPaidView || ! $paymentsEnabled;
 
         $tarifs = $this->settings->getTarifs();
-        $unlockFee = $tarifs['deblocage_coordonnees'];
-        $visitFee = $tarifs['visite'];
+        $unlockFee = $paymentsEnabled ? $tarifs['deblocage_coordonnees'] : 0;
+        $visitFee = $paymentsEnabled ? $tarifs['visite'] : 0;
 
         $data = $propriete->toArray();
         $data['is_unlocked'] = $isUnlocked;
+        $data['payments_enabled'] = $paymentsEnabled;
         $data['unlock_fee'] = $unlockFee;
         $data['visit_fee'] = $visitFee;
 
@@ -466,7 +498,7 @@ class PosteController extends Controller
             ], 401);
         }
 
-        if (! $user->hasAnyRole(['Agent mobilier', 'Client']) && ! $user->isAnyAdmin()) {
+        if (! Gate::forUser($user)->allows('create', Proprietes::class)) {
             return response()->json([
                 'success' => false,
                 'message' => "Vous n'êtes pas autorisé à faire de postes.",
@@ -476,23 +508,26 @@ class PosteController extends Controller
         $type = $postrequest->input('type');
         $transactionType = $postrequest->input('transaction_type');
 
-        // Règle 1 : Seules les maisons et chambres peuvent être louées
-        if ($transactionType === 'location' && $type === 'parcelle') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Une parcelle ne peut pas être mise en location. Seules les maisons et les chambres peuvent être louées.',
-            ], 422);
-        }
-
-        // Règle 2 : L'avance de loyer n'existe pas en vente (forcée à 0), seulement en location
+        // Règle 1 : L'avance de loyer et les modalités locatives existent uniquement en location (forcées à 0 / null en vente)
         $avanceMois = ($transactionType === 'location') ? (int) $postrequest->input('avance_mois', 0) : 0;
+        $rentalPeriod = ($transactionType === 'location') ? ($postrequest->input('rental_period') ?: 'mensuel') : null;
+        $rentalDurationMin = ($transactionType === 'location' && $postrequest->filled('rental_duration_min'))
+            ? (int) $postrequest->input('rental_duration_min')
+            : null;
+        $rentalConditions = ($transactionType === 'location') ? $postrequest->input('rental_conditions') : null;
+        $parcelleUsage = $postrequest->input('parcelle_usage');
 
-        // Règle 3 : Nombre de chambres (0 pour une parcelle)
+        // Règle 2 : Nombre de chambres (0 pour une parcelle)
         $nombresChambres = ($type === 'parcelle') ? 0 : (int) $postrequest->input('nombres_chambres', 0);
 
         // Règle 4 : Calcul dynamique des frais de souscription selon le rôle (centralisés en BDD)
+        // Lorsque PAYMENTS_ENABLED=false, aucune transaction financière n'est exigée ni simulée.
+        $paymentsEnabled = (bool) config('payments.enabled', false);
         $tarifs = $this->settings->getTarifs();
-        if ($user->hasRole('Agent mobilier')) {
+        if (! $paymentsEnabled) {
+            $fraisSouscription = 0;
+            $paymentType = $user->hasRole('Agent mobilier') ? 'agent_post' : 'owner_post_submission';
+        } elseif ($user->hasRole('Agent mobilier')) {
             $fraisSouscription = $tarifs['post_agent'];
             $paymentType = 'agent_post';
         } elseif ($user->hasRole('Client')) {
@@ -630,12 +665,30 @@ class PosteController extends Controller
                 }
             }
 
+            // Résolution de la zone de rattachement et traçabilité auteur/rôle
+            $authorRole = $user->primaryRoleName();
+            $communeClean = trim((string) $postrequest->input('commune'));
+            $zoneId = null;
+            if ($user->isResponsableZone() && $user->zone_id) {
+                $zoneId = $user->zone_id;
+            } elseif ($postrequest->filled('zone_id')) {
+                $zoneId = (int) $postrequest->input('zone_id');
+            } else {
+                $zoneId = Zone::whereRaw('LOWER(commune) = ?', [mb_strtolower($communeClean)])->value('id');
+            }
+
+            $isDirectPublishRole = $user->isAnyAdmin();
+            $initialStatus = $isDirectPublishRole ? 'published' : 'pending';
+            $publishedAt = $isDirectPublishRole ? now() : null;
+
             // 1. Création de la propriété
             $propriete = Proprietes::create([
                 'user_id' => $user->id,
+                'author_role' => $authorRole,
+                'zone_id' => $zoneId,
                 'type' => $type,
                 'transaction_type' => $transactionType,
-                'commune' => trim((string) $postrequest->input('commune')),
+                'commune' => $communeClean,
                 'arrondissement' => $postrequest->input('arrondissement'),
                 'quartier' => $postrequest->input('quartier'),
                 'location_details' => $postrequest->input('location_details'),
@@ -646,10 +699,15 @@ class PosteController extends Controller
                     : $postrequest->input('surface'),
                 'nombres_chambres' => $nombresChambres,
                 'avance_mois' => $avanceMois,
+                'rental_period' => $rentalPeriod,
+                'rental_duration_min' => $rentalDurationMin,
+                'rental_conditions' => $rentalConditions,
+                'parcelle_usage' => $parcelleUsage,
                 'prix' => $postrequest->input('prix'),
                 'is_negotiable' => filter_var($postrequest->input('is_negotiable', false), FILTER_VALIDATE_BOOLEAN),
                 'description' => $postrequest->input('description'),
-                'status' => 'pending', // en attente de modération / publication
+                'status' => $initialStatus,
+                'published_at' => $publishedAt,
             ]);
 
             // 2. Traitement et stockage des médias (photos & vidéos)
@@ -671,8 +729,18 @@ class PosteController extends Controller
 
             DB::commit();
 
+            AuditService::log('propriete_publiee', $propriete, [
+                'author_id' => $user->id,
+                'author_role' => $authorRole,
+                'type' => $propriete->type,
+                'transaction_type' => $propriete->transaction_type,
+                'zone_id' => $propriete->zone_id,
+                'status' => $propriete->status,
+                'published_at' => $propriete->published_at?->toIso8601String(),
+            ], false, $user->id);
+
             // Charger les relations pour la réponse
-            $propriete->load(['media', 'documents', 'paiements']);
+            $propriete->load(['media', 'documents', 'paiements', 'zone']);
 
             return response()->json([
                 'success' => true,
@@ -727,8 +795,8 @@ class PosteController extends Controller
             ], 404);
         }
 
-        // Seul l'auteur de l'annonce ou un administrateur peut modifier
-        if ($propriete->user_id !== $user->id && ! $user->isAnyAdmin()) {
+        // Contrôle strict via ProprietePolicy (auteur ou Super Admin / Admin uniquement)
+        if (! Gate::forUser($user)->allows('update', $propriete)) {
             return response()->json([
                 'success' => false,
                 'message' => "Vous n'êtes pas autorisé à modifier cette annonce.",
@@ -737,14 +805,6 @@ class PosteController extends Controller
 
         $type = $request->input('type', $propriete->type);
         $transactionType = $request->input('transaction_type', $propriete->transaction_type);
-
-        // Règle : Seules les maisons et chambres peuvent être louées
-        if ($transactionType === 'location' && $type === 'parcelle') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Une parcelle ne peut pas être mise en location. Seules les maisons et les chambres peuvent être louées.',
-            ], 422);
-        }
 
         DB::beginTransaction();
 
@@ -759,12 +819,13 @@ class PosteController extends Controller
                 'accessibilite',
                 'eau_courant',
                 'surface',
+                'parcelle_usage',
                 'prix',
                 'description',
             ];
 
-            // Seul un administrateur peut changer directement le statut de publication (anti-contournement modération)
-            if ($user->isAnyAdmin()) {
+            // Seuls les rôles modérateurs habilités peuvent changer directement le statut de publication
+            if (Gate::forUser($user)->allows('changeStatus', $propriete)) {
                 $fields[] = 'status';
             }
 
@@ -772,6 +833,10 @@ class PosteController extends Controller
                 if ($request->has($field)) {
                     $dataToUpdate[$field] = $request->input($field);
                 }
+            }
+
+            if (isset($dataToUpdate['status']) && $dataToUpdate['status'] === 'published' && ! $propriete->published_at) {
+                $dataToUpdate['published_at'] = now();
             }
 
             if ($request->has('type')) {
@@ -785,6 +850,11 @@ class PosteController extends Controller
                 $dataToUpdate['transaction_type'] = $transactionType;
                 if ($transactionType === 'vente') {
                     $dataToUpdate['avance_mois'] = 0;
+                    $dataToUpdate['rental_period'] = null;
+                    $dataToUpdate['rental_duration_min'] = null;
+                    $dataToUpdate['rental_conditions'] = null;
+                } elseif (! $propriete->rental_period && ! $request->filled('rental_period')) {
+                    $dataToUpdate['rental_period'] = 'mensuel';
                 }
             }
 
@@ -792,8 +862,20 @@ class PosteController extends Controller
                 $dataToUpdate['nombres_chambres'] = (int) $request->input('nombres_chambres');
             }
 
-            if ($request->has('avance_mois') && $transactionType === 'location') {
-                $dataToUpdate['avance_mois'] = (int) $request->input('avance_mois');
+            if ($transactionType === 'location') {
+                if ($request->has('avance_mois')) {
+                    $dataToUpdate['avance_mois'] = (int) $request->input('avance_mois');
+                }
+                if ($request->has('rental_period')) {
+                    $dataToUpdate['rental_period'] = $request->input('rental_period') ?: 'mensuel';
+                }
+                if ($request->has('rental_duration_min')) {
+                    $val = $request->input('rental_duration_min');
+                    $dataToUpdate['rental_duration_min'] = ($val !== null && $val !== '') ? (int) $val : null;
+                }
+                if ($request->has('rental_conditions')) {
+                    $dataToUpdate['rental_conditions'] = $request->input('rental_conditions');
+                }
             }
 
             if ($request->has('is_negotiable')) {
@@ -817,7 +899,7 @@ class PosteController extends Controller
                 }
             }
 
-            // 2. Suppression facultative d'anciens documents
+            // 2. Suppression facultative d'anciens documents (nettoyage sécurisé)
             if ($request->has('delete_document_ids')) {
                 $docIds = (array) $request->input('delete_document_ids');
                 $docsToDelete = Proprietes_document::where('propriete_id', $propriete->id)
@@ -825,8 +907,12 @@ class PosteController extends Controller
                     ->get();
 
                 foreach ($docsToDelete as $doc) {
-                    $this->deletePhysicalFile($doc->document_url);
+                    $filePath = $doc->file_path;
+                    $disk = $doc->storage_disk;
+                    $legacyUrl = $doc->document_url;
+                    $docId = $doc->id;
                     $doc->delete();
+                    Proprietes_document::safeDeletePhysicalFile($filePath, $disk, $legacyUrl, $docId);
                 }
             }
 
@@ -883,8 +969,8 @@ class PosteController extends Controller
             ], 404);
         }
 
-        // Seul l'auteur de l'annonce ou un administrateur peut supprimer
-        if ($propriete->user_id !== $user->id && ! $user->isAnyAdmin()) {
+        // Contrôle strict via ProprietePolicy (auteur ou Super Admin / Admin uniquement)
+        if (! Gate::forUser($user)->allows('delete', $propriete)) {
             return response()->json([
                 'success' => false,
                 'message' => "Vous n'êtes pas autorisé à supprimer cette annonce.",
@@ -899,13 +985,20 @@ class PosteController extends Controller
                 $this->deletePhysicalFile($media->media_url);
             }
 
-            // 2. Suppression des fichiers physiques des documents
-            foreach ($propriete->documents as $doc) {
-                $this->deletePhysicalFile($doc->document_url);
-            }
+            // 2. Suppression sécurisée des fichiers physiques des documents
+            $docFilesToCleanup = $propriete->documents->map(fn ($doc) => [
+                'id' => $doc->id,
+                'file_path' => $doc->file_path,
+                'storage_disk' => $doc->storage_disk,
+                'document_url' => $doc->document_url,
+            ])->all();
 
             // 3. Suppression de l'enregistrement (les relations en cascade nettoient la base)
             $propriete->delete();
+
+            foreach ($docFilesToCleanup as $df) {
+                Proprietes_document::safeDeletePhysicalFile($df['file_path'], $df['storage_disk'], $df['document_url'], $df['id']);
+            }
 
             DB::commit();
 
@@ -983,16 +1076,23 @@ class PosteController extends Controller
     }
 
     /**
-     * Stocke les documents légaux associés à la propriété.
+     * Stocke les documents administratifs associés à la propriété dans le stockage privé sécurisé (`local`).
+     * Supporte individuellement ou simultanément les 5 documents facultatifs de parcelle :
+     * convention_vente, permis_habiter, attestation_recasement, titre_foncier, certificat_etat_lieux (alias cec),
+     * ainsi que les types rétrocompatibles (plan_cadastral, autre).
      */
     protected function storePropertyDocuments(Proprietes $propriete, Request $request): void
     {
+        $uploaderId = $request->user()?->id;
+
         $namedDocuments = [
-            'titre_foncier' => 'titre_foncier',
-            'plan_cadastral' => 'plan_cadastral',
             'convention_vente' => 'convention_vente',
             'permis_habiter' => 'permis_habiter',
             'attestation_recasement' => 'attestation_recasement',
+            'titre_foncier' => 'titre_foncier',
+            'certificat_etat_lieux' => 'certificat_etat_lieux',
+            'cec' => 'certificat_etat_lieux',
+            'plan_cadastral' => 'plan_cadastral',
             'autre_document' => 'autre',
         ];
 
@@ -1000,14 +1100,7 @@ class PosteController extends Controller
             if ($request->hasFile($field)) {
                 $file = $request->file($field);
                 if ($file && $file->isValid()) {
-                    $path = $file->store('proprietes/documents', 'public');
-                    $url = Storage::url($path);
-
-                    Proprietes_document::create([
-                        'propriete_id' => $propriete->id,
-                        'document_type' => $documentType,
-                        'document_url' => $url,
-                    ]);
+                    PropertyDocumentController::persistUploadedDocument($propriete, $file, $documentType, $uploaderId);
                 }
             }
         }
@@ -1019,20 +1112,8 @@ class PosteController extends Controller
 
             foreach ($documents as $index => $file) {
                 if ($file && $file->isValid()) {
-                    $docType = $documentTypes[$index] ?? 'autre';
-                    $allowed = ['convention_vente', 'permis_habiter', 'attestation_recasement', 'titre_foncier', 'plan_cadastral', 'autre'];
-                    if (! in_array($docType, $allowed)) {
-                        $docType = 'autre';
-                    }
-
-                    $path = $file->store('proprietes/documents', 'public');
-                    $url = Storage::url($path);
-
-                    Proprietes_document::create([
-                        'propriete_id' => $propriete->id,
-                        'document_type' => $docType,
-                        'document_url' => $url,
-                    ]);
+                    $docType = Proprietes_document::normalizeDocumentType($documentTypes[$index] ?? 'autre');
+                    PropertyDocumentController::persistUploadedDocument($propriete, $file, $docType, $uploaderId);
                 }
             }
         }

@@ -30,6 +30,7 @@ class UxRestructuringAndAgentSpaceTest extends TestCase
         Role::firstOrCreate(['name' => 'Agent mobilier']);
         Role::firstOrCreate(['name' => 'Admin']);
 
+        Config::set('payments.enabled', true);
         Config::set('services.kkiapay.sandbox', true);
         Config::set('services.kkiapay.base_url', 'https://api-sandbox.kkiapay.me');
         Config::set('services.kkiapay.public_key', 'pk_test_ux');

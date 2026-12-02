@@ -48,6 +48,25 @@ class UpdatePosteRequest extends FormRequest
             $mergeData['avance_mois'] = $this->input('avanceMois');
         }
 
+        if ($this->has('rentalPeriod') && ! $this->has('rental_period')) {
+            $mergeData['rental_period'] = $this->input('rentalPeriod');
+        }
+        if ($this->has('rentalDurationMin') && ! $this->has('rental_duration_min')) {
+            $mergeData['rental_duration_min'] = $this->input('rentalDurationMin');
+        }
+        if ($this->has('rentalConditions') && ! $this->has('rental_conditions')) {
+            $mergeData['rental_conditions'] = $this->input('rentalConditions');
+        }
+        if ($this->has('parcelleUsage') && ! $this->has('parcelle_usage')) {
+            $mergeData['parcelle_usage'] = $this->input('parcelleUsage');
+        }
+
+        foreach (['rental_period', 'rental_duration_min', 'rental_conditions', 'parcelle_usage'] as $opt) {
+            if (($mergeData[$opt] ?? $this->input($opt)) === '') {
+                $mergeData[$opt] = null;
+            }
+        }
+
         if ($this->has('isNegotiable') && ! $this->has('is_negotiable')) {
             $mergeData['is_negotiable'] = filter_var($this->input('isNegotiable'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
         } elseif ($this->has('is_negotiable')) {
@@ -97,6 +116,10 @@ class UpdatePosteRequest extends FormRequest
             'surface' => ['sometimes', 'nullable', 'numeric', 'min:1'],
             'nombres_chambres' => ['nullable', 'integer', 'min:0'],
             'avance_mois' => ['nullable', 'integer', 'min:0'],
+            'rental_period' => ['nullable', 'string', 'in:mensuel,trimestriel,semestriel,annuel'],
+            'rental_duration_min' => ['nullable', 'integer', 'min:1', 'max:1200'],
+            'rental_conditions' => ['nullable', 'string', 'max:3000'],
+            'parcelle_usage' => ['nullable', 'string', 'max:100'],
             'prix' => ['sometimes', 'numeric', 'min:0'],
             'is_negotiable' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:5000'],
@@ -107,13 +130,15 @@ class UpdatePosteRequest extends FormRequest
             'permis_habiter' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'attestation_recasement' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'titre_foncier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
+            'certificat_etat_lieux' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
+            'cec' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'plan_cadastral' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'autre_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
 
             'documents' => ['nullable', 'array'],
             'documents.*' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'document_types' => ['nullable', 'array'],
-            'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,plan_cadastral,autre'],
+            'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,certificat_etat_lieux,cec,plan_cadastral,autre'],
 
             // Nouveaux médias éventuels
             'photos' => ['nullable', 'array'],
@@ -142,17 +167,7 @@ class UpdatePosteRequest extends FormRequest
      */
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
-            $type = $this->input('type');
-            $transactionType = $this->input('transaction_type');
-
-            if ($transactionType === 'location' && $type === 'parcelle') {
-                $validator->errors()->add(
-                    'type',
-                    'Une parcelle ne peut pas être mise en location. Seules les maisons et les chambres peuvent être louées.'
-                );
-            }
-        });
+        // Les parcelles peuvent désormais être proposées aussi bien à la vente qu'à la location.
     }
 
     /**

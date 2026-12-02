@@ -39,6 +39,7 @@ class KkiapayPaymentSecurityTest extends TestCase
         Role::firstOrCreate(['name' => 'Agent mobilier']);
         Role::firstOrCreate(['name' => 'Admin']);
 
+        Config::set('payments.enabled', true);
         Config::set('services.kkiapay.sandbox', true);
         Config::set('services.kkiapay.base_url', 'https://api-sandbox.kkiapay.me');
         Config::set('services.kkiapay.public_key', 'pk_test_emobilier_public');
@@ -637,6 +638,7 @@ class KkiapayPaymentSecurityTest extends TestCase
     public function test_14_sandbox_mode_strictly_blocks_production_url_and_live_keys(): void
     {
         // 1. Même si KKIAPAY_BASE_URL pointe par erreur vers la production, sandbox=true force api-sandbox.kkiapay.me
+        Config::set('payments.enabled', true);
         Config::set('services.kkiapay.sandbox', true);
         Config::set('services.kkiapay.base_url', 'https://api.kkiapay.me');
         $adapter = new \App\Services\Gateways\KkiapayGatewayAdapter();

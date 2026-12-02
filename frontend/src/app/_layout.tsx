@@ -40,6 +40,8 @@ function RootNavigationShell() {
         <Stack.Screen name="cgu" />
         <Stack.Screen name="admin/index" />
         <Stack.Screen name="finance/index" />
+        <Stack.Screen name="super-admin/login" />
+        <Stack.Screen name="super-admin/dashboard" />
       </Stack>
       <AuthModal />
     </ThemeProvider>

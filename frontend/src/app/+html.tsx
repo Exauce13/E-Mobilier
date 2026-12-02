@@ -21,13 +21,6 @@ export default function Root({ children }: PropsWithChildren) {
         <title>E-Mobilier Bénin</title>
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: RESPONSIVE_BASELINE_CSS }} />
-        {/* SDK JavaScript officiel Kkiapay chargé une seule fois au niveau du document */}
-        <script
-          id="kkiapay-web-sdk"
-          src="https://cdn.kkiapay.me/k.js"
-          defer
-          dangerouslySetInnerHTML={undefined}
-        />
       </head>
       <body>{children}</body>
     </html>

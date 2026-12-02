@@ -1,6 +1,7 @@
+import { router } from 'expo-router';
 import { Lock } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SuperAdminPrincipalPortal } from '@/components/super-admin/super-admin-portal';
@@ -9,8 +10,22 @@ import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function FinanceVaultScreen() {
-  const { isFinancialOwner } = useAuth();
+  const { isAuthenticated, isLoading, isFinancialOwner } = useAuth();
   const theme = useTheme();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace('/super-admin/login' as any);
+    }
+  }, [isLoading, isAuthenticated]);
+
+  if (isLoading || !isAuthenticated) {
+    return (
+      <SafeAreaView edges={['top']} style={[styles.container, styles.deniedBox, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
+  }
 
   if (isFinancialOwner) {
     return <SuperAdminPrincipalPortal initialPage="finance" />;

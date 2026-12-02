@@ -165,8 +165,11 @@ export interface AuthResponseData {
     photo_profil?: string | null;
     photo_url?: string | null;
     role: 'client_proprietaire' | 'agent_immobilier';
+    primary_role?: string;
     roles?: string[];
+    is_super_admin?: boolean;
     is_financial_owner?: boolean;
+    redirect_to?: string;
     is_verifed: boolean;
     statut?: string;
     zone_id?: number | null;
@@ -175,6 +178,8 @@ export interface AuthResponseData {
   };
   token?: string;
   token_type?: string;
+  portal?: 'regular' | 'super_admin';
+  redirect_to?: string;
   requires_two_factor?: boolean;
   two_factor_token?: string;
   destination_masquee?: string;
@@ -275,7 +280,7 @@ export const authApi = {
   authentification: async (
     payload: AuthentificationPayload
   ): Promise<ApiResponse<AuthResponseData>> => {
-    const res = await apiRequest<AuthResponseData>('/authentification', {
+    const res = await apiRequest<AuthResponseData>('/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -288,7 +293,7 @@ export const authApi = {
   verifierOtp2Fa: async (
     payload: VerifierOtp2FaPayload
   ): Promise<ApiResponse<AuthResponseData>> => {
-    const res = await apiRequest<AuthResponseData>('/authentification/verifier-otp', {
+    const res = await apiRequest<AuthResponseData>('/login/verifier-otp', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -301,10 +306,60 @@ export const authApi = {
   renvoyerOtp2Fa: async (
     payload: RenvoyerOtp2FaPayload
   ): Promise<ApiResponse<AuthResponseData>> => {
-    return apiRequest<AuthResponseData>('/authentification/renvoyer-otp', {
+    return apiRequest<AuthResponseData>('/login/renvoyer-otp', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  superAdminLogin: async (
+    payload: AuthentificationPayload
+  ): Promise<ApiResponse<AuthResponseData>> => {
+    const res = await apiRequest<AuthResponseData>('/super-admin/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.success && res.data?.token) {
+      await tokenStorage.set(res.data.token);
+    }
+    return res;
+  },
+
+  superAdminVerifyOtp2Fa: async (
+    payload: VerifierOtp2FaPayload
+  ): Promise<ApiResponse<AuthResponseData>> => {
+    const res = await apiRequest<AuthResponseData>('/super-admin/login/verifier-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.success && res.data?.token) {
+      await tokenStorage.set(res.data.token);
+    }
+    return res;
+  },
+
+  superAdminResendOtp2Fa: async (
+    payload: RenvoyerOtp2FaPayload
+  ): Promise<ApiResponse<AuthResponseData>> => {
+    return apiRequest<AuthResponseData>('/super-admin/login/renvoyer-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  superAdminLogout: async (): Promise<ApiResponse> => {
+    try {
+      const res = await apiRequest('/super-admin/logout', { method: 'POST' });
+      return res;
+    } catch {
+      return { success: true, message: 'Déconnecté avec succès.' };
+    } finally {
+      await tokenStorage.remove();
+    }
+  },
+
+  superAdminDashboard: async (): Promise<ApiResponse<any>> => {
+    return apiRequest('/super-admin/dashboard', { method: 'GET' });
   },
 
   profil: async (): Promise<ApiResponse<{ user: AuthResponseData['user'] }>> => {
@@ -470,6 +525,8 @@ export const proprietesApi = {
     is_negotiable?: boolean;
     eau_courant?: string;
     accessibilite?: string;
+    rental_period?: string;
+    parcelle_usage?: string;
     sort?: 'recent' | 'prix_asc' | 'prix_desc' | 'surface_desc';
     search?: string;
     page?: number;
@@ -533,6 +590,149 @@ export const proprietesApi = {
         ...(paymentReference ? { payment_reference: paymentReference } : {}),
       }),
     });
+  },
+};
+
+/**
+ * Gestion documentaire sécurisée des biens / parcelles (consultation, téléchargement, ajout, remplacement, suppression).
+ */
+export const propertyDocumentsApi = {
+  list: async (
+    propertyId: number | string
+  ): Promise<
+    ApiResponse<{
+      property_id: number;
+      document_types: Record<string, string>;
+      documents: import('@/types/api').PropertyDocumentItem[];
+    }>
+  > => {
+    return apiRequest(`/proprietes/${propertyId}/documents`, { method: 'GET' });
+  },
+
+  upload: async (
+    propertyId: number | string,
+    formData: FormData
+  ): Promise<
+    ApiResponse<{
+      added: import('@/types/api').PropertyDocumentItem[];
+      documents: import('@/types/api').PropertyDocumentItem[];
+    }>
+  > => {
+    return apiRequest(`/proprietes/${propertyId}/documents`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  replace: async (
+    propertyId: number | string,
+    documentId: number | string,
+    formData: FormData
+  ): Promise<
+    ApiResponse<{
+      document: import('@/types/api').PropertyDocumentItem;
+      documents: import('@/types/api').PropertyDocumentItem[];
+    }>
+  > => {
+    return apiRequest(`/proprietes/${propertyId}/documents/${documentId}`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  remove: async (
+    propertyId: number | string,
+    documentId: number | string
+  ): Promise<ApiResponse<{ documents: import('@/types/api').PropertyDocumentItem[] }>> => {
+    return apiRequest(`/proprietes/${propertyId}/documents/${documentId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getSignedUrl: async (
+    propertyId: number | string,
+    documentId: number | string,
+    inline = false
+  ): Promise<
+    ApiResponse<{
+      url: string;
+      expires_at: string;
+      document_id: number;
+      original_name?: string | null;
+    }>
+  > => {
+    return apiRequest(`/proprietes/${propertyId}/documents/${documentId}/signed-url`, {
+      method: 'POST',
+      body: JSON.stringify({ inline }),
+    });
+  },
+
+  getDownloadEndpointUrl: (
+    propertyId: number | string,
+    documentId: number | string,
+    inline = false
+  ): string => {
+    const baseUrl = getApiBaseUrl();
+    return `${baseUrl}/proprietes/${propertyId}/documents/${documentId}/download${inline ? '?inline=1' : ''}`;
+  },
+
+  openSecureDocument: async (
+    propertyId: number | string,
+    documentId: number | string,
+    options?: { inline?: boolean; fileName?: string }
+  ): Promise<{ success: boolean; message?: string }> => {
+    const inline = Boolean(options?.inline);
+    const url = propertyDocumentsApi.getDownloadEndpointUrl(propertyId, documentId, inline);
+    const token = await tokenStorage.get();
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => null);
+          return {
+            success: false,
+            message: errJson?.message || `Impossible d'ouvrir le document (${res.status}).`,
+          };
+        }
+        const blob = await res.blob();
+        const objectUrl = window.URL.createObjectURL(blob);
+        if (inline) {
+          window.open(objectUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          const a = document.createElement('a');
+          a.href = objectUrl;
+          a.download = options?.fileName || `document_${documentId}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+        setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
+        return { success: true };
+      } catch {
+        return { success: false, message: 'Erreur réseau lors du téléchargement du document.' };
+      }
+    }
+
+    // Sur mobile natif (iOS/Android) : générer une URL signée temporaire (TTL 2 min)
+    // pour ouvrir/télécharger le fichier privé sans exposer de token d'authentification dans l'URL
+    try {
+      const signedRes = await propertyDocumentsApi.getSignedUrl(propertyId, documentId, inline);
+      if (!signedRes.success || !signedRes.data?.url) {
+        return {
+          success: false,
+          message: signedRes.message || "Impossible d'obtenir un lien de téléchargement sécurisé.",
+        };
+      }
+      const WebBrowser = await import('expo-web-browser');
+      await WebBrowser.openBrowserAsync(signedRes.data.url);
+      return { success: true };
+    } catch {
+      return { success: false, message: "Impossible d'ouvrir le document sur cet appareil." };
+    }
   },
 };
 
@@ -601,7 +801,7 @@ export const visitesApi = {
   requestVisit: async (payload: {
     property_id: number | string;
     scheduled_date: string;
-    kkiapay_transaction_id: string;
+    kkiapay_transaction_id?: string;
     payment_reference?: string;
   }): Promise<ApiResponse<{ visite: VisiteBackendItem; paiement: any }>> => {
     return apiRequest('/visites', {
@@ -779,7 +979,7 @@ export const adminApi = {
 
   // Brique A : Modération catalogue & Tous les posts (Clients & Agents)
   getAllProprietes: async (filters?: {
-    author_role?: 'all' | 'client' | 'agent';
+    author_role?: 'all' | 'client' | 'agent' | 'staff' | string;
     status?: string;
     search?: string;
     page?: number;

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -22,7 +23,7 @@ import {
   ModerationSection,
   VisitesOpsSection,
 } from '@/components/admin/admin-ops-sections';
-import { SuperAdminPrincipalPortal } from '@/components/super-admin/super-admin-portal';
+import { PublishPropertyForm } from '@/components/publish/publish-property-form';
 import {
   SuperAdminPostsSection,
   SuperAdminSettingsSection,
@@ -37,6 +38,7 @@ import { showMessage } from '@/utils/dialog';
 
 type AdminTabKey =
   | 'metrics'
+  | 'publish'
   | 'moderation'
   | 'catalogue'
   | 'visites'
@@ -48,10 +50,26 @@ type AdminTabKey =
   | 'tech';
 
 export default function AdminDashboardScreen() {
-  const { isSuperAdminPrincipal } = useAuth();
+  const theme = useTheme();
+  const { isAuthenticated, isLoading, isSuperAdmin } = useAuth();
 
-  if (isSuperAdminPrincipal) {
-    return <SuperAdminPrincipalPortal initialPage="dashboard" />;
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isAuthenticated) {
+      router.replace('/login' as any);
+      return;
+    }
+    if (isSuperAdmin) {
+      router.replace('/super-admin/dashboard' as any);
+    }
+  }, [isLoading, isAuthenticated, isSuperAdmin]);
+
+  if (isLoading || !isAuthenticated || isSuperAdmin) {
+    return (
+      <SafeAreaView style={[styles.container, styles.deniedBox, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
   }
 
   return <StandardAdminDashboard />;
@@ -67,6 +85,7 @@ function StandardAdminDashboard() {
     const canKyc = hasAnyRole(['Super Admin Principal', 'Super Admin Technique', 'Secrétaire', 'Admin']);
     const list: Array<{ key: AdminTabKey; label: string }> = [
       { key: 'metrics', label: 'Métriques' },
+      { key: 'publish', label: '+ Publier un bien' },
       { key: 'moderation', label: 'Modération' },
       { key: 'visites', label: 'Visites' },
       { key: 'demandes', label: 'Demandes' },
@@ -129,13 +148,20 @@ function StandardAdminDashboard() {
         title="Administration E-Mobilier"
         subtitle="Gouvernance, Modération & Opérations"
         rightAction={
-          !isSuperAdmin ? (
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             <Pressable
-              onPress={() => setCharteModalVisible(true)}
-              style={[styles.charteBtn, { backgroundColor: theme.gold }]}>
-              <Text style={styles.charteBtnText}>Charte</Text>
+              onPress={() => router.push('/my-properties' as any)}
+              style={[styles.charteBtn, { backgroundColor: theme.primaryLight }]}>
+              <Text style={[styles.charteBtnText, { color: theme.primaryDark }]}>Mes annonces</Text>
             </Pressable>
-          ) : null
+            {!isSuperAdmin ? (
+              <Pressable
+                onPress={() => setCharteModalVisible(true)}
+                style={[styles.charteBtn, { backgroundColor: theme.gold }]}>
+                <Text style={styles.charteBtnText}>Charte</Text>
+              </Pressable>
+            ) : null}
+          </View>
         }
       />
 
@@ -172,8 +198,11 @@ function StandardAdminDashboard() {
           },
         ]}>
         {activeTab === 'metrics' && <MetricsSection onCharteRequired={handleCharteRequired} />}
+        {activeTab === 'publish' && <PublishPropertyForm mode="admin" bottomPadding={32} />}
         {activeTab === 'moderation' && <ModerationSection onCharteRequired={handleCharteRequired} />}
-        {activeTab === 'catalogue' && <SuperAdminPostsSection />}
+        {activeTab === 'catalogue' && (
+          <SuperAdminPostsSection onOpenPublish={() => setActiveTab('publish')} />
+        )}
         {activeTab === 'visites' && <VisitesOpsSection onCharteRequired={handleCharteRequired} />}
         {activeTab === 'demandes' && <DemandesMatchingSection onCharteRequired={handleCharteRequired} />}
         {activeTab === 'demasquages' && <DemasquagesSection onCharteRequired={handleCharteRequired} />}

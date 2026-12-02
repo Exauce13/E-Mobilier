@@ -15,13 +15,20 @@ export function AuthModal() {
     authModalMode,
     closeAuthModal,
     setAuthModalMode,
+    getDashboardRoute,
   } = useAuth();
 
   if (!authModalVisible) return null;
 
-  const handleAuthSuccess = () => {
+  const handleLoginSuccess = (_phone?: string, redirectTo?: string) => {
     closeAuthModal();
-    router.replace('/' as any);
+    router.replace((redirectTo || getDashboardRoute()) as any);
+  };
+
+  const handleRegisterSuccess = (userData?: { role?: 'client_proprietaire' | 'agent_immobilier' }) => {
+    closeAuthModal();
+    const target = userData?.role === 'agent_immobilier' ? '/agent' : '/client';
+    router.replace(target as any);
   };
 
   return (
@@ -38,13 +45,13 @@ export function AuthModal() {
             <LoginView
               onNavigateToRegister={() => setAuthModalMode('register')}
               onBack={closeAuthModal}
-              onSuccessLogin={handleAuthSuccess}
+              onSuccessLogin={handleLoginSuccess}
             />
           ) : (
             <RegisterView
               onNavigateToLogin={() => setAuthModalMode('login')}
               onBack={closeAuthModal}
-              onSuccessRegister={handleAuthSuccess}
+              onSuccessRegister={handleRegisterSuccess}
             />
           )}
         </View>

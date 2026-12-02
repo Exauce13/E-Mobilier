@@ -21,8 +21,11 @@ export interface AuthUser {
   photo_profil?: string | null;
   photo_url?: string | null;
   role: UserRole;
+  primary_role?: string;
   roles: string[];
+  is_super_admin?: boolean;
   is_financial_owner?: boolean;
+  redirect_to?: string;
   is_verifed: boolean;
   statut?: string;
   zone_id?: number | null;
@@ -33,12 +36,37 @@ export interface AuthUser {
 export interface AuthResult {
   success: boolean;
   message?: string;
+  code?: string;
+  redirectTo?: string;
   requiresTwoFactor?: boolean;
   twoFactorToken?: string;
   destinationMasquee?: string;
   expiresIn?: number;
   testOtpCode?: string;
   role?: string;
+}
+
+export function resolveUserDashboardPath(user: AuthUser | null): string {
+  if (!user) return '/login';
+  const roles = user.roles || [];
+  if (
+    user.is_super_admin ||
+    roles.includes('Super Admin Principal') ||
+    roles.includes('Super Admin Technique')
+  ) {
+    return '/super-admin/dashboard';
+  }
+  if (
+    roles.includes('Secrétaire') ||
+    roles.includes('Responsable de zone') ||
+    roles.includes('Admin')
+  ) {
+    return '/admin';
+  }
+  if (roles.includes('Agent mobilier') || user.role === 'agent_immobilier') {
+    return '/agent';
+  }
+  return '/client';
 }
 
 interface AuthContextType {
@@ -54,12 +82,16 @@ interface AuthContextType {
   login: (phone: string, password: string) => Promise<AuthResult>;
   verifyTwoFactorOtp: (twoFactorToken: string, codeOtp: string) => Promise<AuthResult>;
   resendTwoFactorOtp: (twoFactorToken: string) => Promise<AuthResult>;
+  superAdminLogin: (phone: string, password: string) => Promise<AuthResult>;
+  verifySuperAdminTwoFactorOtp: (twoFactorToken: string, codeOtp: string) => Promise<AuthResult>;
+  resendSuperAdminTwoFactorOtp: (twoFactorToken: string) => Promise<AuthResult>;
   register: (payload: InscriptionPayload) => Promise<AuthResult>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshUnreadCount: () => Promise<void>;
   hasRole: (roleName: string) => boolean;
   hasAnyRole: (roleNames: string[]) => boolean;
+  getDashboardRoute: () => string;
   isAdminStaff: boolean;
   isSuperAdmin: boolean;
   isSuperAdminPrincipal: boolean;
@@ -96,8 +128,14 @@ function mapBackendUserToAuthUser(u: any): AuthUser {
     photo_profil: u.photo_profil ?? null,
     photo_url: u.photo_url ?? null,
     role,
+    primary_role: u.primary_role,
     roles,
+    is_super_admin:
+      Boolean(u.is_super_admin) ||
+      roles.includes('Super Admin Principal') ||
+      roles.includes('Super Admin Technique'),
     is_financial_owner: Boolean(u.is_financial_owner),
+    redirect_to: u.redirect_to,
     is_verifed: Boolean(u.is_verifed),
     statut: u.statut,
     zone_id: u.zone_id ?? null,
@@ -174,11 +212,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!response.success) {
       return {
         success: false,
+        code: response.code,
+        redirectTo: response.redirect_to,
         message: response.message || 'Identifiants incorrects ou erreur serveur.',
       };
     }
 
-    // Gestion du challenge de double authentification (2FA OTP) pour les rôles administratifs
+    // Gestion du challenge de double authentification (2FA OTP) pour les rôles administratifs classiques
     if (response.data?.requires_two_factor) {
       return {
         success: true,
@@ -199,11 +239,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    setUser(mapBackendUserToAuthUser(response.data.user));
+    const mappedUser = mapBackendUserToAuthUser(response.data.user);
+    const redirectTo = response.data.redirect_to || resolveUserDashboardPath(mappedUser);
+    setUser(mappedUser);
     setAuthModalVisible(false);
     void refreshUnreadCount();
     return {
       success: true,
+      redirectTo,
       message: response.message,
     };
   };
@@ -220,15 +263,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!response.success || !response.data?.user) {
       return {
         success: false,
+        code: response.code,
+        redirectTo: response.redirect_to,
         message: response.message || 'Code OTP invalide ou expiré.',
       };
     }
 
-    setUser(mapBackendUserToAuthUser(response.data.user));
+    const mappedUser = mapBackendUserToAuthUser(response.data.user);
+    const redirectTo = response.data.redirect_to || resolveUserDashboardPath(mappedUser);
+    setUser(mappedUser);
     setAuthModalVisible(false);
     void refreshUnreadCount();
     return {
       success: true,
+      redirectTo,
       message: response.message,
     };
   };
@@ -242,6 +290,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return {
       success: response.success,
+      code: response.code,
+      message: response.message,
+      twoFactorToken: response.data?.two_factor_token || twoFactorToken,
+      destinationMasquee: response.data?.destination_masquee,
+      expiresIn: response.data?.expires_in,
+      testOtpCode: response.data?.test_otp_code,
+    };
+  };
+
+  const superAdminLogin = async (phone: string, password: string): Promise<AuthResult> => {
+    const response = await authApi.superAdminLogin({ phone, password });
+
+    if (!response.success) {
+      return {
+        success: false,
+        code: response.code,
+        redirectTo: response.redirect_to,
+        message: response.message || 'Accès refusé ou identifiants incorrects.',
+      };
+    }
+
+    if (response.data?.requires_two_factor) {
+      return {
+        success: true,
+        requiresTwoFactor: true,
+        twoFactorToken: response.data.two_factor_token,
+        destinationMasquee: response.data.destination_masquee,
+        expiresIn: response.data.expires_in,
+        testOtpCode: response.data.test_otp_code,
+        role: response.data.role,
+        message: response.message || 'Double authentification Super Admin requise.',
+      };
+    }
+
+    if (!response.data?.user) {
+      return {
+        success: false,
+        message: response.message || 'Erreur lors de la récupération du profil Super Admin.',
+      };
+    }
+
+    const mappedUser = mapBackendUserToAuthUser(response.data.user);
+    const redirectTo = response.data.redirect_to || '/super-admin/dashboard';
+    setUser(mappedUser);
+    setAuthModalVisible(false);
+    void refreshUnreadCount();
+    return {
+      success: true,
+      redirectTo,
+      message: response.message,
+    };
+  };
+
+  const verifySuperAdminTwoFactorOtp = async (
+    twoFactorToken: string,
+    codeOtp: string
+  ): Promise<AuthResult> => {
+    const response = await authApi.superAdminVerifyOtp2Fa({
+      two_factor_token: twoFactorToken,
+      code_otp: codeOtp,
+    });
+
+    if (!response.success || !response.data?.user) {
+      return {
+        success: false,
+        code: response.code,
+        redirectTo: response.redirect_to,
+        message: response.message || 'Code OTP invalide ou expiré.',
+      };
+    }
+
+    const mappedUser = mapBackendUserToAuthUser(response.data.user);
+    const redirectTo = response.data.redirect_to || '/super-admin/dashboard';
+    setUser(mappedUser);
+    setAuthModalVisible(false);
+    void refreshUnreadCount();
+    return {
+      success: true,
+      redirectTo,
+      message: response.message,
+    };
+  };
+
+  const resendSuperAdminTwoFactorOtp = async (
+    twoFactorToken: string
+  ): Promise<AuthResult> => {
+    const response = await authApi.superAdminResendOtp2Fa({
+      two_factor_token: twoFactorToken,
+    });
+
+    return {
+      success: response.success,
+      code: response.code,
       message: response.message,
       twoFactorToken: response.data?.two_factor_token || twoFactorToken,
       destinationMasquee: response.data?.destination_masquee,
@@ -267,19 +408,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    setUser(mapBackendUserToAuthUser(response.data.user));
+    const mappedUser = mapBackendUserToAuthUser(response.data.user);
+    const redirectTo = response.data.redirect_to || resolveUserDashboardPath(mappedUser);
+    setUser(mappedUser);
     setAuthModalVisible(false);
     void refreshUnreadCount();
     return {
       success: true,
+      redirectTo,
       message: response.message,
     };
   };
 
   const logout = async () => {
+    const wasSuperAdmin = Boolean(
+      user?.is_super_admin ||
+        user?.roles?.includes('Super Admin Principal') ||
+        user?.roles?.includes('Super Admin Technique')
+    );
+
     try {
       await notificationsApi.deleteDeviceToken().catch(() => {});
-      await authApi.deconnexion();
+      if (wasSuperAdmin) {
+        await authApi.superAdminLogout();
+      } else {
+        await authApi.deconnexion();
+      }
     } catch (e) {
       console.warn('Erreur lors de la déconnexion backend:', e);
     } finally {
@@ -287,7 +441,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       setUnreadNotificationsCount(0);
       try {
-        router.replace('/' as any);
+        router.replace((wasSuperAdmin ? '/super-admin/login' : '/login') as any);
       } catch {
         // Ignore navigation error
       }
@@ -309,10 +463,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const getDashboardRoute = useCallback(
+    () => resolveUserDashboardPath(user),
+    [user]
+  );
+
   const isSuperAdminPrincipal = hasRole('Super Admin Principal');
   const isFinancialOwner = Boolean(user?.is_financial_owner);
   const isSuperAdmin =
-    isSuperAdminPrincipal || hasRole('Super Admin Technique');
+    Boolean(user?.is_super_admin) || isSuperAdminPrincipal || hasRole('Super Admin Technique');
   const isAdminStaff = hasAnyRole(ADMIN_ROLES);
   const isAgentMobilier = hasRole('Agent mobilier') || user?.role === 'agent_immobilier';
   const isClient = !isAdminStaff && !isAgentMobilier && (hasRole('Client') || user?.role === 'client_proprietaire');
@@ -332,12 +491,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         verifyTwoFactorOtp,
         resendTwoFactorOtp,
+        superAdminLogin,
+        verifySuperAdminTwoFactorOtp,
+        resendSuperAdminTwoFactorOtp,
         register,
         logout,
         refreshProfile,
         refreshUnreadCount,
         hasRole,
         hasAnyRole,
+        getDashboardRoute,
         isAdminStaff,
         isSuperAdmin,
         isSuperAdminPrincipal,

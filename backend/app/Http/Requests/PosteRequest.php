@@ -54,6 +54,26 @@ class PosteRequest extends FormRequest
             $mergeData['avance_mois'] = $this->input('avanceMois');
         }
 
+        // Mapping modalités de location / usage parcelle (camelCase -> snake_case)
+        if ($this->has('rentalPeriod') && ! $this->has('rental_period')) {
+            $mergeData['rental_period'] = $this->input('rentalPeriod');
+        }
+        if ($this->has('rentalDurationMin') && ! $this->has('rental_duration_min')) {
+            $mergeData['rental_duration_min'] = $this->input('rentalDurationMin');
+        }
+        if ($this->has('rentalConditions') && ! $this->has('rental_conditions')) {
+            $mergeData['rental_conditions'] = $this->input('rentalConditions');
+        }
+        if ($this->has('parcelleUsage') && ! $this->has('parcelle_usage')) {
+            $mergeData['parcelle_usage'] = $this->input('parcelleUsage');
+        }
+
+        foreach (['rental_period', 'rental_duration_min', 'rental_conditions', 'parcelle_usage'] as $opt) {
+            if (($mergeData[$opt] ?? $this->input($opt)) === '') {
+                $mergeData[$opt] = null;
+            }
+        }
+
         // Mapping isNegotiable -> is_negotiable et cast en booléen
         if ($this->has('isNegotiable') && ! $this->has('is_negotiable')) {
             $mergeData['is_negotiable'] = $this->input('isNegotiable');
@@ -85,6 +105,11 @@ class PosteRequest extends FormRequest
         }
 
         if ($transactionType === 'vente' && ! $this->has('avance_mois') && ! isset($mergeData['avance_mois'])) {
+            $mergeData['avance_mois'] = 0;
+        }
+
+        // Pour une parcelle en location, si avance_mois n'est pas fourni, défaut à 0 (ex: bail annuel sans avance mensuelle)
+        if ($type === 'parcelle' && $transactionType === 'location' && (! $this->filled('avance_mois') && ! isset($mergeData['avance_mois']))) {
             $mergeData['avance_mois'] = 0;
         }
 
@@ -131,15 +156,21 @@ class PosteRequest extends FormRequest
                 : ['required', 'numeric', 'min:1'],
             'nombres_chambres' => ['nullable', 'integer', 'min:0'],
             'avance_mois' => ['nullable', 'integer', 'min:0'],
+            'rental_period' => ['nullable', 'string', 'in:mensuel,trimestriel,semestriel,annuel'],
+            'rental_duration_min' => ['nullable', 'integer', 'min:1', 'max:1200'],
+            'rental_conditions' => ['nullable', 'string', 'max:3000'],
+            'parcelle_usage' => ['nullable', 'string', 'max:100'],
             'prix' => ['required', 'numeric', 'min:0'],
             'is_negotiable' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:5000'],
 
-            // Documents spécifiques (max 12 Mo = 12288 Ko)
+            // Documents spécifiques (tous facultatifs pour les parcelles — max 12 Mo = 12288 Ko)
             'convention_vente' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'permis_habiter' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'attestation_recasement' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'titre_foncier' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
+            'certificat_etat_lieux' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
+            'cec' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'plan_cadastral' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'autre_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
 
@@ -147,7 +178,7 @@ class PosteRequest extends FormRequest
             'documents' => ['nullable', 'array'],
             'documents.*' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:12288'],
             'document_types' => ['nullable', 'array'],
-            'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,plan_cadastral,autre'],
+            'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,certificat_etat_lieux,cec,plan_cadastral,autre'],
 
             // Photos (max 12 Mo par photo)
             'photos' => ['nullable', 'array'],
@@ -181,20 +212,14 @@ class PosteRequest extends FormRequest
             $type = $this->input('type');
             $transactionType = $this->input('transaction_type');
 
-            // 1. Règle : Seules les maisons et chambres peuvent être louées
-            if ($transactionType === 'location' && $type === 'parcelle') {
-                $validator->errors()->add(
-                    'type',
-                    'Une parcelle ne peut pas être mise en location. Seules les maisons et les chambres peuvent être louées.'
-                );
-            }
-
-            // 2. Règle : Documents obligatoires UNIQUEMENT pour la vente de maison ou parcelle (non requis pour la location)
-            if ($transactionType === 'vente' && in_array($type, ['parcelle', 'maison'])) {
+            // 1. Règle : Documents obligatoires UNIQUEMENT pour la vente de maison (les documents de parcelle sont 100% facultatifs)
+            if ($transactionType === 'vente' && $type === 'maison') {
                 $hasDocument = $this->hasFile('convention_vente')
                     || $this->hasFile('permis_habiter')
                     || $this->hasFile('attestation_recasement')
                     || $this->hasFile('titre_foncier')
+                    || $this->hasFile('certificat_etat_lieux')
+                    || $this->hasFile('cec')
                     || $this->hasFile('plan_cadastral')
                     || $this->hasFile('autre_document')
                     || ($this->hasFile('documents') && count((array) $this->file('documents')) > 0);
@@ -202,20 +227,20 @@ class PosteRequest extends FormRequest
                 if (! $hasDocument) {
                     $validator->errors()->add(
                         'documents',
-                        "Pour la vente d'une maison ou d'une parcelle, au moins un document justificatif (titre foncier, convention de vente, permis d'habiter ou attestation de recasement de 12 Mo au plus) est obligatoire."
+                        "Pour la vente d'une maison, au moins un document justificatif (titre foncier, convention de vente, permis d'habiter ou attestation de recasement de 12 Mo au plus) est obligatoire."
                     );
                 }
             }
 
-            // 3. Règle : Avance de loyer obligatoire en location
-            if ($transactionType === 'location' && (! $this->has('avance_mois') || $this->input('avance_mois') === null)) {
+            // 2. Règle : Avance de loyer obligatoire pour la location de maison ou chambre (facultative/0 possible pour parcelle)
+            if ($transactionType === 'location' && $type !== 'parcelle' && (! $this->has('avance_mois') || $this->input('avance_mois') === null)) {
                 $validator->errors()->add(
                     'avance_mois',
                     "Le nombre de mois d'avance est obligatoire pour une mise en location."
                 );
             }
 
-            // 4. Exigence de médias (au moins une photo et/ou une vidéo)
+            // 3. Exigence de médias (au moins une photo et/ou une vidéo)
             $hasMedia = $this->hasFile('photos')
                 || $this->hasFile('photo')
                 || $this->hasFile('videos')

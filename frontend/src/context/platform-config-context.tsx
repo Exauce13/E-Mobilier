@@ -6,14 +6,21 @@ import type { PlatformTarifs, PublicPlatformConfig } from '@/types/api';
 interface PlatformConfigContextValue {
   config: PublicPlatformConfig | null;
   tarifs: PlatformTarifs | null;
+  paymentsEnabled: boolean;
+  paymentsDisabledMessage: string;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
 }
 
+const DEFAULT_PAYMENTS_DISABLED_MESSAGE =
+  'Les paiements sont temporairement indisponibles sur la plateforme.';
+
 const PlatformConfigContext = createContext<PlatformConfigContextValue>({
   config: null,
   tarifs: null,
+  paymentsEnabled: false,
+  paymentsDisabledMessage: DEFAULT_PAYMENTS_DISABLED_MESSAGE,
   loading: true,
   error: null,
   refresh: async () => {},
@@ -44,6 +51,9 @@ export function PlatformConfigProvider({ children }: { children: React.ReactNode
     () => ({
       config,
       tarifs: config?.tarifs ?? null,
+      paymentsEnabled: Boolean(config?.payments_enabled === true),
+      paymentsDisabledMessage:
+        config?.payments_disabled_message || DEFAULT_PAYMENTS_DISABLED_MESSAGE,
       loading,
       error,
       refresh,

@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Admin\VueDemandeClient;
 use App\Http\Controllers\Api\Admin\ZoneController;
 use App\Http\Controllers\Api\Client\PosteController;
 use App\Http\Controllers\Api\Client\PosteRechercheController;
+use App\Http\Controllers\Api\Client\PropertyDocumentController;
 use App\Http\Controllers\Api\Client\PropertyInquiryController;
 use App\Http\Controllers\Api\Client\VisitController;
 use App\Http\Controllers\Api\Finance\FinancialNotificationAuditController;
@@ -40,11 +41,35 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-// Routes publiques d'inscription et d'authentification
-Route::post('/inscription', [InscriptionController::class, 'inscription']);
-Route::post('/authentification', [InscriptionController::class, 'authentification']);
-Route::post('/authentification/verifier-otp', [InscriptionController::class, 'verifierOtp2Fa']);
-Route::post('/authentification/renvoyer-otp', [InscriptionController::class, 'renvoyerOtp2Fa']);
+// =========================================================================
+// GROUPE PUBLIC : PORTAILS DE CONNEXION SÉPARÉS (RATE LIMITING ACTIVÉ)
+// =========================================================================
+
+// Portail Utilisateurs Classiques (Secrétaire, Chef de zone, Agent, Client, etc.)
+Route::post('/inscription', [InscriptionController::class, 'inscription'])
+    ->middleware('throttle:auth-login');
+Route::post('/login', [InscriptionController::class, 'authentification'])
+    ->middleware('throttle:auth-login');
+Route::post('/authentification', [InscriptionController::class, 'authentification'])
+    ->middleware('throttle:auth-login');
+Route::post('/login/verifier-otp', [InscriptionController::class, 'verifierOtp2Fa'])
+    ->middleware('throttle:auth-otp');
+Route::post('/authentification/verifier-otp', [InscriptionController::class, 'verifierOtp2Fa'])
+    ->middleware('throttle:auth-otp');
+Route::post('/login/renvoyer-otp', [InscriptionController::class, 'renvoyerOtp2Fa'])
+    ->middleware('throttle:auth-otp');
+Route::post('/authentification/renvoyer-otp', [InscriptionController::class, 'renvoyerOtp2Fa'])
+    ->middleware('throttle:auth-otp');
+
+// Portail Super Administrateur EXCLUSIF (/super-admin/login)
+Route::prefix('super-admin')->group(function () {
+    Route::post('/login', [InscriptionController::class, 'superAdminLogin'])
+        ->middleware('throttle:super-admin-login');
+    Route::post('/login/verifier-otp', [InscriptionController::class, 'superAdminVerifierOtp2Fa'])
+        ->middleware('throttle:auth-otp');
+    Route::post('/login/renvoyer-otp', [InscriptionController::class, 'superAdminRenvoyerOtp2Fa'])
+        ->middleware('throttle:auth-otp');
+});
 
 // Webhook public Kkiapay / passerelle agnostique (appelé par les serveurs de paiement)
 Route::post('/kkiapay/webhook', [PaymentController::class, 'webhook']);
@@ -54,6 +79,18 @@ Route::post('/paiements/webhook/{gateway?}', [PaymentController::class, 'webhook
 Route::get('/proprietes', [PosteController::class, 'filActualite']);
 Route::get('/fil-actualite', [PosteController::class, 'filActualite']);
 Route::get('/proprietes/{id}', [PosteController::class, 'show'])->whereNumber('id');
+Route::get('/proprietes/{propertyId}/documents', [PropertyDocumentController::class, 'index'])->whereNumber('propertyId');
+Route::get('/proprietes/{propertyId}/documents/{documentId}/download', [PropertyDocumentController::class, 'download'])
+    ->whereNumber('propertyId')
+    ->whereNumber('documentId');
+Route::post('/proprietes/{propertyId}/documents/{documentId}/signed-url', [PropertyDocumentController::class, 'signedUrl'])
+    ->whereNumber('propertyId')
+    ->whereNumber('documentId');
+Route::get('/proprietes/{propertyId}/documents/{documentId}/signed-download', [PropertyDocumentController::class, 'signedDownload'])
+    ->whereNumber('propertyId')
+    ->whereNumber('documentId')
+    ->name('api.proprietes.documents.signed-download')
+    ->middleware('signed');
 
 // Demandes d'actions sur biens (visite, rendez-vous, contact) & formulaire client
 Route::post('/inquiries', [PropertyInquiryController::class, 'store']);
@@ -67,6 +104,24 @@ Route::get('/public/config', [PlatformSettingController::class, 'publicConfig'])
 
 // Routes protégées par token Sanctum et compte actif
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    // =========================================================================
+    // GROUPE PROTÉGÉ SUPER ADMINISTRATEUR (/api/super-admin/*)
+    // =========================================================================
+    Route::prefix('super-admin')->middleware('super_admin')->group(function () {
+        Route::get('/dashboard', [SuperAdminDashboardController::class, 'dashboard']);
+        Route::get('/me', [InscriptionController::class, 'profil']);
+        Route::post('/logout', [InscriptionController::class, 'superAdminDeconnexion']);
+    });
+
+    // =========================================================================
+    // GROUPE PROTÉGÉ UTILISATEURS CLASSIQUES (/api/user/* - exclut Super Admin)
+    // =========================================================================
+    Route::prefix('user')->middleware('regular_user')->group(function () {
+        Route::get('/space', [InscriptionController::class, 'regularUserSpace']);
+        Route::get('/me', [InscriptionController::class, 'profil']);
+        Route::post('/logout', [InscriptionController::class, 'deconnexion']);
+    });
+
     // Profil et compte utilisateur commun
     Route::get('/profil', [InscriptionController::class, 'profil']);
     Route::put('/profil', [InscriptionController::class, 'updateProfil']);
@@ -77,27 +132,43 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         return $request->user();
     });
 
-    // Configuration et vérification de paiement Kkiapay / Passerelle agnostique
-    Route::get('/kkiapay/config', [KkiapayController::class, 'config']);
-    Route::post('/kkiapay/verify', [PaymentController::class, 'verify']);
-    Route::post('/paiements/initier', [PaymentController::class, 'initier']);
-    Route::post('/paiements/verifier', [PaymentController::class, 'verify']);
+    // Configuration et exécution de paiement Kkiapay / Passerelle agnostique (contrôle centralisé PAYMENTS_ENABLED)
+    Route::middleware('payments.enabled')->group(function () {
+        Route::get('/kkiapay/config', [KkiapayController::class, 'config']);
+        Route::post('/kkiapay/verify', [PaymentController::class, 'verify']);
+        Route::post('/paiements/initier', [PaymentController::class, 'initier']);
+        Route::post('/paiements/verifier', [PaymentController::class, 'verify']);
+        Route::post('/paiements/{ref}/annuler', [PaymentController::class, 'annuler']);
+    });
+
+    // Consultation en lecture seule de l'historique des paiements (toujours préservée)
     Route::get('/mes-paiements', [PaymentController::class, 'mesPaiements']);
     Route::get('/paiements/{ref}/statut', [PaymentController::class, 'statut']);
-    Route::post('/paiements/{ref}/annuler', [PaymentController::class, 'annuler']);
     Route::get('/paiements/{ref}/recu', [PaymentController::class, 'recu']);
 
-    // Gestion des propriétés et annonces (Client, Agent mobilier, Admin)
-    Route::middleware('role:Client|Agent mobilier|Admin')->group(function () {
+    // Gestion des propriétés et annonces (Client, Agent mobilier, Admin, Super Admins, Secrétaire, Responsable de zone)
+    Route::middleware('role:Client|Agent mobilier|Admin|Super Admin Principal|Super Admin Technique|Secrétaire|Responsable de zone')->group(function () {
         Route::get('/mes-proprietes', [PosteController::class, 'mesProprietes']);
         Route::post('/proprietes', [PosteController::class, 'posteProprietes']);
         Route::post('/poste-proprietes', [PosteController::class, 'posteProprietes']);
         Route::match(['put', 'patch', 'post'], '/proprietes/{id}', [PosteController::class, 'update']);
         Route::delete('/proprietes/{id}', [PosteController::class, 'destroy']);
 
-        // Déblocage des détails et coordonnées du bien (50 FCFA - paiement unique)
-        Route::post('/proprietes/{id}/debloquer', [PosteController::class, 'debloquerDetails']);
-        Route::post('/proprietes/{id}/payer-vue', [PosteController::class, 'debloquerDetails']);
+        // Gestion documentaire sécurisée post-publication (ajout, remplacement, suppression)
+        Route::post('/proprietes/{propertyId}/documents', [PropertyDocumentController::class, 'store'])
+            ->whereNumber('propertyId');
+        Route::match(['put', 'patch', 'post'], '/proprietes/{propertyId}/documents/{documentId}', [PropertyDocumentController::class, 'replace'])
+            ->whereNumber('propertyId')
+            ->whereNumber('documentId');
+        Route::delete('/proprietes/{propertyId}/documents/{documentId}', [PropertyDocumentController::class, 'destroy'])
+            ->whereNumber('propertyId')
+            ->whereNumber('documentId');
+
+        // Déblocage des détails et coordonnées du bien (paiement bloqué si PAYMENTS_ENABLED=false)
+        Route::middleware('payments.enabled')->group(function () {
+            Route::post('/proprietes/{id}/debloquer', [PosteController::class, 'debloquerDetails']);
+            Route::post('/proprietes/{id}/payer-vue', [PosteController::class, 'debloquerDetails']);
+        });
 
         // Suivi des demandes sortantes (Client/Agent/Admin)
         Route::get('/mes-inquiries', [PropertyInquiryController::class, 'mesDemandes']);
@@ -284,9 +355,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::get('/finance/webhooks', [FinancialVaultController::class, 'webhooks']);
         Route::get('/finance/retraits', [FinancialVaultController::class, 'retraits']);
 
-        // Décaissement (Payout) sécurisé par OTP vers compte officiel
-        Route::post('/finance/retraits/initier', [FinancialVaultController::class, 'initierRetrait']);
-        Route::post('/finance/retraits/{id}/confirmer-otp', [FinancialVaultController::class, 'confirmerOtp']);
+        // Décaissement (Payout) sécurisé par OTP vers compte officiel (bloqué si PAYMENTS_ENABLED=false)
+        Route::middleware('payments.enabled')->group(function () {
+            Route::post('/finance/retraits/initier', [FinancialVaultController::class, 'initierRetrait']);
+            Route::post('/finance/retraits/{id}/confirmer-otp', [FinancialVaultController::class, 'confirmerOtp']);
+        });
         Route::post('/finance/retraits/{id}/annuler', [FinancialVaultController::class, 'annulerRetrait']);
 
         // PHASE 4 : Journal exhaustif des notifications financières expédiées (Justin MAGNIDE UNIQUEMENT)

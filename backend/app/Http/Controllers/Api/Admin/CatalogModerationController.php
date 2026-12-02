@@ -48,8 +48,25 @@ class CatalogModerationController extends Controller
                 $query->whereHas('user.roles', fn ($q) => $q->where('name', 'Agent mobilier'));
             } elseif ($authorRole === 'client') {
                 $query->whereHas('user', function ($uq) {
-                    $uq->whereDoesntHave('roles', fn ($rq) => $rq->where('name', 'Agent mobilier'));
+                    $uq->whereDoesntHave('roles', fn ($rq) => $rq->whereIn('name', [
+                        'Agent mobilier',
+                        'Super Admin Principal',
+                        'Super Admin Technique',
+                        'Secrétaire',
+                        'Responsable de zone',
+                        'Admin',
+                    ]));
                 });
+            } elseif ($authorRole === 'admin' || $authorRole === 'staff') {
+                $query->whereHas('user.roles', fn ($q) => $q->whereIn('name', [
+                    'Super Admin Principal',
+                    'Super Admin Technique',
+                    'Secrétaire',
+                    'Responsable de zone',
+                    'Admin',
+                ]));
+            } else {
+                $query->where('author_role', $authorRole);
             }
         }
 
@@ -128,6 +145,7 @@ class CatalogModerationController extends Controller
         $propriete = Proprietes::findOrFail($id);
         $propriete->update([
             'status' => 'published',
+            'published_at' => $propriete->published_at ?? now(),
             'motif_rejet' => null,
         ]);
 
@@ -249,10 +267,18 @@ class CatalogModerationController extends Controller
         $documents = $propriete->documents->map(function ($doc) {
             return [
                 'id' => $doc->id,
+                'propriete_id' => $doc->propriete_id,
                 'type' => $doc->document_type,
-                'nom' => basename($doc->document_url),
-                'url_consultation' => $doc->document_url,
-                'created_at' => $doc->created_at->toIso8601String(),
+                'document_type' => $doc->document_type,
+                'document_label' => $doc->document_label,
+                'nom' => $doc->original_name ?: basename((string) ($doc->file_path ?: $doc->document_url)),
+                'original_name' => $doc->original_name,
+                'mime_type' => $doc->mime_type,
+                'file_size' => $doc->file_size,
+                'uploaded_by' => $doc->uploaded_by,
+                'url_consultation' => $doc->download_url,
+                'download_url' => $doc->download_url,
+                'created_at' => $doc->created_at?->toIso8601String(),
             ];
         });
 

@@ -23,6 +23,7 @@ class Phase3FinancialVaultAndPayoutTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Support\Facades\Config::set('payments.enabled', true);
 
         $this->ledgerService = app(FinancialLedgerService::class);
 

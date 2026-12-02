@@ -13,7 +13,7 @@ export default function PublishScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { horizontalPadding } = useResponsive();
-  const { isAgentMobilier } = useAuth();
+  const { isAgentMobilier, isAdminStaff } = useAuth();
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -40,7 +40,7 @@ export default function PublishScreen() {
       </View>
 
       <PublishPropertyForm
-        mode={isAgentMobilier ? 'agent' : 'client'}
+        mode={isAdminStaff ? 'admin' : isAgentMobilier ? 'agent' : 'client'}
         bottomPadding={BottomTabInset + insets.bottom + 84}
       />
     </SafeAreaView>

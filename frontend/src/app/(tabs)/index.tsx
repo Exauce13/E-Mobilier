@@ -32,7 +32,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { LandingShowcase } from '@/components/home/landing-showcase';
 import { PropertyCard } from '@/components/property-card';
-import { SuperAdminPrincipalPortal } from '@/components/super-admin/super-admin-portal';
 import { MobileNavDrawer, type MobileNavItem } from '@/components/ui/mobile-nav-drawer';
 import { FILTER_CATEGORIES } from '@/constants/locations';
 import { BottomTabInset, Spacing } from '@/constants/theme';
@@ -71,7 +70,14 @@ function buildPaginationSlots(current: number, total: number): (number | 'ellips
 }
 
 export default function HomeScreen() {
-  const { isAuthenticated, isSuperAdminPrincipal, openAuthModal } = useAuth();
+  const theme = useTheme();
+  const { isAuthenticated, isLoading, isSuperAdmin, openAuthModal } = useAuth();
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && isSuperAdmin) {
+      router.replace('/super-admin/dashboard' as any);
+    }
+  }, [isLoading, isAuthenticated, isSuperAdmin]);
 
   if (!isAuthenticated) {
     return (
@@ -82,8 +88,13 @@ export default function HomeScreen() {
     );
   }
 
-  if (isSuperAdminPrincipal) {
-    return <SuperAdminPrincipalPortal initialPage="dashboard" />;
+  if (isSuperAdmin) {
+    return (
+      <SafeAreaView
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </SafeAreaView>
+    );
   }
 
   return <AuthenticatedPropertyFeed />;

@@ -25,6 +25,7 @@ class Proprietes extends Model
      */
     protected $fillable = [
         'user_id',
+        'author_role',
         'zone_id',
         'type',
         'transaction_type',
@@ -37,10 +38,15 @@ class Proprietes extends Model
         'surface',
         'nombres_chambres',
         'avance_mois',
+        'rental_period',
+        'rental_duration_min',
+        'rental_conditions',
+        'parcelle_usage',
         'prix',
         'is_negotiable',
         'description',
         'status',
+        'published_at',
         'motif_rejet',
     ];
 
@@ -55,8 +61,10 @@ class Proprietes extends Model
             'surface' => 'decimal:2',
             'nombres_chambres' => 'integer',
             'avance_mois' => 'integer',
+            'rental_duration_min' => 'integer',
             'prix' => 'decimal:2',
             'is_negotiable' => 'boolean',
+            'published_at' => 'datetime',
         ];
     }
 

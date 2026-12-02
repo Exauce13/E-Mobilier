@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PlusCircle,
   ScrollText,
   ShieldAlert,
   SlidersHorizontal,
@@ -35,6 +36,7 @@ import {
   TechHealthSection,
 } from '@/components/admin/admin-gov-sections';
 import { VisitesDemandesWorkspace } from '@/components/admin/visites-demandes-workspace';
+import { PublishPropertyForm } from '@/components/publish/publish-property-form';
 import { SuperAdminDashboardPro } from '@/components/super-admin/super-admin-dashboard';
 import {
   SA_COLORS,
@@ -60,6 +62,10 @@ const PAGE_META: Record<SuperAdminPageKey, { title: string; subtitle: string }> 
   finance: {
     title: 'Coffre-Fort & Retraits',
     subtitle: 'Trésorerie, Grand Livre HMAC, retraits OTP & coupe-circuit',
+  },
+  publish: {
+    title: 'Publier un bien immobilier',
+    subtitle: 'Publication directe Super Administrateur (parcelles vente/location, maisons, chambres)',
   },
   moderation: {
     title: 'Posts Clients & Agents',
@@ -117,6 +123,7 @@ const NAV_GROUPS: {
   {
     section: 'OPÉRATIONS',
     items: [
+      { key: 'publish', label: 'Publier un bien', Icon: PlusCircle },
       { key: 'moderation', label: 'Posts Clients & Agents', Icon: Building2, badgeKey: 'moderation' },
       { key: 'visites', label: 'Visites & Demandes', Icon: CalendarCheck, badgeKey: 'visites' },
       { key: 'demasquages', label: 'Démasquages TTL', Icon: ShieldAlert, badgeKey: 'demasquages' },
@@ -470,6 +477,7 @@ export function SuperAdminPrincipalPortal({
                 {[
                   { key: 'dashboard', label: 'Tableau de bord' },
                   ...(isFinancialOwner ? [{ key: 'finance', label: 'Coffre-Fort', badge: sidebarBadges.finance }] : []),
+                  { key: 'publish', label: '+ Publier' },
                   { key: 'moderation', label: 'Posts', badge: sidebarBadges.moderation },
                   { key: 'visites', label: 'Visites', badge: sidebarBadges.visites },
                   { key: 'demasquages', label: 'TTL', badge: sidebarBadges.demasquages },
@@ -515,7 +523,10 @@ export function SuperAdminPrincipalPortal({
               />
             )}
             {activePage === 'finance' && isFinancialOwner && <SuperAdminFinanceSection />}
-            {activePage === 'moderation' && <SuperAdminPostsSection />}
+            {activePage === 'publish' && <PublishPropertyForm mode="admin" bottomPadding={32} />}
+            {activePage === 'moderation' && (
+              <SuperAdminPostsSection onOpenPublish={() => setActivePage('publish')} />
+            )}
 
             {activePage === 'visites' && (
               <VisitesDemandesWorkspace

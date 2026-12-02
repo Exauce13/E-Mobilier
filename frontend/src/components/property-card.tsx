@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { usePlatformConfig } from '@/context/platform-config-context';
 import { useTheme } from '@/hooks/use-theme';
 import { PropertyItem } from '@/types/property';
 
@@ -29,7 +30,9 @@ export function PropertyCard({
   compact = false,
 }: PropertyCardProps) {
   const theme = useTheme();
+  const { paymentsEnabled } = usePlatformConfig();
   const isLocation = property.transactionType === 'location';
+  const showUnlocked = property.isUnlocked || !paymentsEnabled;
 
   const typeLabel =
     property.type === 'parcelle'
@@ -143,18 +146,18 @@ export function PropertyCard({
           </View>
         )}
 
-        {/* Primary Action Row (Monopole E-Mobilier : déblocage 50 F puis visite 500 F sur la fiche) */}
+        {/* Primary Action Row */}
         <View style={styles.actionsRow}>
           <Pressable
             style={({ pressed }) => [
               styles.actionButton,
               {
-                backgroundColor: property.isUnlocked ? theme.badgeGreenBg : theme.primary,
+                backgroundColor: showUnlocked ? theme.badgeGreenBg : theme.primary,
               },
               pressed && styles.actionButtonPressed,
             ]}
             onPress={() => onPressDetails(property)}>
-            {property.isUnlocked ? (
+            {showUnlocked ? (
               <CheckCircle2 size={15} color={theme.badgeGreenText} strokeWidth={2.2} />
             ) : (
               <Lock size={14} color="#FFFFFF" strokeWidth={2.2} />
@@ -163,9 +166,9 @@ export function PropertyCard({
               numberOfLines={1}
               style={[
                 styles.actionButtonText,
-                { color: property.isUnlocked ? theme.badgeGreenText : '#FFFFFF' },
+                { color: showUnlocked ? theme.badgeGreenText : '#FFFFFF' },
               ]}>
-              {property.isUnlocked
+              {showUnlocked
                 ? 'Voir les détails'
                 : property.unlockFee > 0
                 ? `Voir les détails (${property.unlockFee} F)`

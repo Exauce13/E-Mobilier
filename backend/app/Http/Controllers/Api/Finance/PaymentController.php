@@ -36,6 +36,19 @@ class PaymentController extends Controller
         $this->settings = $settings;
     }
 
+    protected function paymentsDisabledResponse(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'code' => 'PAYMENTS_DISABLED',
+            'payments_enabled' => false,
+            'message' => (string) config(
+                'payments.disabled_message',
+                'Les paiements sont temporairement indisponibles sur la plateforme.'
+            ),
+        ], 503);
+    }
+
     /**
      * ÉTAPE 1 : Initiation d'une intention de paiement côté serveur.
      * Le client ne définit JAMAIS le montant ; le serveur génère une référence interne unique,
@@ -43,6 +56,10 @@ class PaymentController extends Controller
      */
     public function initier(Request $request): JsonResponse
     {
+        if (! config('payments.enabled', false)) {
+            return $this->paymentsDisabledResponse();
+        }
+
         $user = $request->user();
 
         $validated = $request->validate([
@@ -166,6 +183,32 @@ class PaymentController extends Controller
             ], 401);
         }
 
+        // Sécurité centralisée : lorsque PAYMENTS_ENABLED=false, aucun webhook ne doit modifier l'état financier
+        if (! config('payments.enabled', false)) {
+            $txId = $payload['transactionId'] ?? $payload['transaction_id'] ?? $payload['id'] ?? null;
+
+            WebhookLog::create([
+                'gateway' => $gatewayName,
+                'event_type' => $payload['event'] ?? 'unknown',
+                'gateway_transaction_id' => $txId,
+                'status_http' => 503,
+                'is_signature_valid' => true,
+                'reconciliation_status' => 'ignore_paiements_desactives',
+                'montant' => 0,
+                'payload_brut' => $payload,
+                'headers' => $request->headers->all(),
+                'ip_address' => $request->ip(),
+            ]);
+
+            AuditService::log('webhook_ignore_paiements_desactives', null, [
+                'gateway' => $gatewayName,
+                'gateway_transaction_id' => $txId,
+                'ip' => $request->ip(),
+            ], true);
+
+            return $this->paymentsDisabledResponse();
+        }
+
         $transactionId = $payload['transactionId'] ?? $payload['transaction_id'] ?? $payload['id'] ?? null;
         if (! $transactionId) {
             return response()->json(['success' => false, 'message' => 'Identifiant de transaction absent.'], 400);
@@ -183,6 +226,10 @@ class PaymentController extends Controller
      */
     public function verify(Request $request): JsonResponse
     {
+        if (! config('payments.enabled', false)) {
+            return $this->paymentsDisabledResponse();
+        }
+
         $transactionId = trim((string) (
             $request->input('transactionId')
             ?: $request->input('transaction_id')
@@ -235,7 +282,8 @@ class PaymentController extends Controller
         }
 
         // Si le paiement est en attente mais a déjà un gateway_transaction_id, revérifier automatiquement côté Kkiapay
-        if ($paiement->status === 'pending' && ! empty($paiement->gateway_transaction_id)) {
+        // uniquement lorsque les paiements sont actifs (sinon lecture pure de l'historique existant)
+        if (config('payments.enabled', false) && $paiement->status === 'pending' && ! empty($paiement->gateway_transaction_id)) {
             $gateway = $this->gatewayManager->gateway();
             $this->reconcilePayment(
                 $gateway,
@@ -269,6 +317,10 @@ class PaymentController extends Controller
      */
     public function annuler(Request $request, string $ref): JsonResponse
     {
+        if (! config('payments.enabled', false)) {
+            return $this->paymentsDisabledResponse();
+        }
+
         $user = $request->user();
 
         $paiement = Paiement::where('transaction_reference', $ref)
@@ -363,6 +415,19 @@ class PaymentController extends Controller
         ?User $actor = null,
         bool $isWebhook = false
     ): array {
+        if (! config('payments.enabled', false)) {
+            return [
+                'success' => false,
+                'code' => 'PAYMENTS_DISABLED',
+                'payments_enabled' => false,
+                'message' => (string) config(
+                    'payments.disabled_message',
+                    'Les paiements sont temporairement indisponibles sur la plateforme.'
+                ),
+                'status_code' => 503,
+            ];
+        }
+
         $transactionId = trim($transactionId);
         $requestedInternalRef = $this->extractInternalRefFromPayload($rawPayload);
 
