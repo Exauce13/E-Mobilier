@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\VisiteClientResource;
 use App\Models\AuditLog;
+use App\Models\NotificationInterne;
 use App\Models\User;
 use App\Models\Visite_client;
 use App\Models\Zone;
@@ -41,13 +42,21 @@ class VisiteAdminController extends Controller
             $commune = $userZone?->commune;
 
             $baseQuery->where(function ($q) use ($user, $commune, $like) {
-                $q->where('zone_id', $user->zone_id)
-                    ->orWhere('target_agent_id', $user->id)
-                    ->orWhereHas('propriete', function ($propQ) use ($user, $commune, $like) {
-                        $propQ->where('zone_id', $user->zone_id);
-                        if ($commune) {
-                            $propQ->orWhere('commune', $like, '%' . $commune . '%');
-                        }
+                // 1. Demandes explicitement attribuées à ce Chef de zone
+                $q->where('chef_zone_id', $user->id)
+                    // 2. OU demandes non encore attribuées à un Chef de zone spécifique mais relevant de sa zone
+                    ->orWhere(function ($unassignedQ) use ($user, $commune, $like) {
+                        $unassignedQ->whereNull('chef_zone_id')
+                            ->where(function ($zoneQ) use ($user, $commune, $like) {
+                                $zoneQ->where('zone_id', $user->zone_id)
+                                    ->orWhere('target_agent_id', $user->id)
+                                    ->orWhereHas('propriete', function ($propQ) use ($user, $commune, $like) {
+                                        $propQ->where('zone_id', $user->zone_id);
+                                        if ($commune) {
+                                            $propQ->orWhere('commune', $like, '%' . $commune . '%');
+                                        }
+                                    });
+                            });
                     });
             });
         }
@@ -57,7 +66,7 @@ class VisiteAdminController extends Controller
 
         // 3. Filtres optionnels
         $query = (clone $baseQuery)
-            ->with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone'])
+            ->with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])
             ->latest('scheduled_date');
 
         if ($request->filled('status') && $request->input('status') !== 'all') {
@@ -70,13 +79,27 @@ class VisiteAdminController extends Controller
                     ->orWhereHas('propriete', fn ($pq) => $pq->where('zone_id', $zId));
             });
         }
+        if ($request->filled('chef_zone_id') && $request->input('chef_zone_id') !== 'all') {
+            if ($request->input('chef_zone_id') === 'unassigned') {
+                $query->whereNull('chef_zone_id');
+            } elseif ($request->input('chef_zone_id') === 'me') {
+                $query->where('chef_zone_id', $user->id);
+            } else {
+                $query->where('chef_zone_id', (int) $request->input('chef_zone_id'));
+            }
+        }
         if ($request->filled('agent_id') && $request->input('agent_id') !== 'all') {
             if ($request->input('agent_id') === 'unassigned') {
                 $query->whereNull('target_agent_id');
             } elseif ($request->input('agent_id') === 'me') {
-                $query->where('target_agent_id', $user->id);
+                $query->where(function ($q) use ($user) {
+                    $q->where('chef_zone_id', $user->id)->orWhere('target_agent_id', $user->id);
+                });
             } else {
-                $query->where('target_agent_id', (int) $request->input('agent_id'));
+                $idFilter = (int) $request->input('agent_id');
+                $query->where(function ($q) use ($idFilter) {
+                    $q->where('chef_zone_id', $idFilter)->orWhere('target_agent_id', $idFilter);
+                });
             }
         }
         if ($request->filled('is_fee_paid')) {
@@ -129,6 +152,9 @@ class VisiteAdminController extends Controller
                     })
                     ->orWhereHas('agentAssigne', function ($aq) use ($term, $like) {
                         $aq->where('name', $like, $term)->orWhere('prenom', $like, $term);
+                    })
+                    ->orWhereHas('chefDeZone', function ($czq) use ($term, $like) {
+                        $czq->where('name', $like, $term)->orWhere('prenom', $like, $term);
                     });
 
                 if ($numericId !== null) {
@@ -162,7 +188,7 @@ class VisiteAdminController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $visite = Visite_client::with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone'])->findOrFail($id);
+        $visite = Visite_client::with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])->findOrFail($id);
 
         if (! $this->canAccessVisite($user, $visite)) {
             return response()->json([
@@ -287,17 +313,20 @@ class VisiteAdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => "Statut de la visite mis à jour avec succès : {$validated['status']}.",
-            'data' => new VisiteClientResource($visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone'])),
+            'data' => new VisiteClientResource($visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])),
         ]);
     }
 
     /**
-     * Assigne une visite à une zone géographique et éventuellement à un Responsable de zone ou Agent.
+     * Assigne dynamiquement une visite physique à une zone géographique et à un Chef de zone
+     * (rôle 'Responsable de zone') effectivement rattaché à cette zone, avec option d'Agent terrain secondaire.
+     * Crée automatiquement la notification interne correspondante de manière atomique.
      * Réservé aux Super Admins et à la Secrétaire.
      */
     public function assignerZone(Request $request, int $id): JsonResponse
     {
-        $visite = Visite_client::findOrFail($id);
+        $actor = $request->user();
+        $visite = Visite_client::with(['propriete', 'chefDeZone', 'zone'])->findOrFail($id);
 
         if (in_array($visite->status, ['completed', 'cancelled'], true)) {
             return response()->json([
@@ -307,45 +336,195 @@ class VisiteAdminController extends Controller
         }
 
         $validated = $request->validate([
-            'zone_id' => ['required', 'exists:zones,id'],
-            'target_agent_id' => ['nullable', 'exists:users,id'],
+            'zone_id' => ['required', 'integer', 'exists:zones,id'],
+            'chef_zone_id' => ['required', 'integer', 'exists:users,id'],
+            'target_agent_id' => ['nullable', 'integer', 'exists:users,id'],
+        ], [
+            'zone_id.required' => 'Veuillez sélectionner une zone géographique.',
+            'chef_zone_id.required' => 'Veuillez sélectionner un Chef de zone responsable rattaché à cette zone.',
         ]);
 
         $zone = Zone::findOrFail($validated['zone_id']);
+        $chefZone = User::with('roles')->findOrFail($validated['chef_zone_id']);
 
-        // Vérification optionnelle de l'agent assigné
+        // Sécurité stricte 1 : l'utilisateur sélectionné doit impérativement avoir le rôle Chef de zone (Responsable de zone)
+        if (! $chefZone->isResponsableZone()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'INVALID_CHEF_DE_ZONE_ROLE',
+                'message' => 'L\'utilisateur sélectionné doit posséder le rôle Chef de zone (Responsable de zone).',
+            ], 422);
+        }
+
+        // Sécurité stricte 2 : le Chef de zone doit être actif
+        if (! $chefZone->isActif()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'INACTIVE_CHEF_DE_ZONE',
+                'message' => 'Ce Chef de zone n\'est pas actif et ne peut pas recevoir d\'affectation.',
+            ], 422);
+        }
+
+        // Sécurité stricte 3 : le Chef de zone doit réellement être rattaché à la zone sélectionnée
+        if ((int) $chefZone->zone_id !== (int) $zone->id) {
+            return response()->json([
+                'success' => false,
+                'code' => 'CHEF_DE_ZONE_WRONG_ZONE',
+                'message' => 'Ce Chef de zone n\'est pas rattaché à la zone sélectionnée.',
+            ], 422);
+        }
+
+        // Affectation secondaire facultative d'un Agent mobilier (ne remplace jamais le Chef de zone)
         if (! empty($validated['target_agent_id'])) {
-            $agent = User::findOrFail($validated['target_agent_id']);
-            if (! $agent->isResponsableZone() && ! $agent->hasRole('Agent mobilier') && ! $agent->isAnyAdmin()) {
+            $agent = User::with('roles')->findOrFail($validated['target_agent_id']);
+            if (! $agent->hasRole('Agent mobilier')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'L\'agent assigné doit avoir le rôle de Responsable de zone, d\'Agent mobilier ou d\'Administrateur.',
+                    'code' => 'INVALID_SECONDARY_AGENT_ROLE',
+                    'message' => 'L\'agent secondaire facultatif doit posséder le rôle Agent mobilier.',
+                ], 422);
+            }
+            if (! $agent->isActif()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'L\'agent sélectionné n\'est pas actif.',
                 ], 422);
             }
         }
 
-        $ancienZoneId = $visite->zone_id;
-        $ancienAgentId = $visite->target_agent_id;
+        $ancienZoneId = $visite->zone_id ? (int) $visite->zone_id : null;
+        $ancienChefZoneId = $visite->chef_zone_id ? (int) $visite->chef_zone_id : null;
+        $ancienChefZoneNom = $visite->chefDeZone?->full_name;
+        $ancienAgentId = $visite->target_agent_id ? (int) $visite->target_agent_id : null;
 
-        $visite->update([
-            'zone_id' => $zone->id,
-            'target_agent_id' => array_key_exists('target_agent_id', $validated) && $validated['target_agent_id'] !== null
-                ? $validated['target_agent_id']
-                : $visite->target_agent_id,
-        ]);
+        $isReassignment = $ancienChefZoneId !== null && $ancienChefZoneId !== (int) $chefZone->id;
+        $shouldNotifyChef = $ancienChefZoneId !== (int) $chefZone->id || $ancienZoneId !== (int) $zone->id;
 
-        AuditService::log('assignation_zone_visite', $visite, [
-            'ancien_zone_id' => $ancienZoneId,
-            'zone_id' => $zone->id,
-            'zone_nom' => $zone->nom,
-            'ancien_agent_id' => $ancienAgentId,
-            'target_agent_id' => $visite->target_agent_id,
-        ]);
+        $notificationSent = false;
+
+        DB::transaction(function () use (
+            $visite,
+            $zone,
+            $chefZone,
+            $actor,
+            $validated,
+            $ancienZoneId,
+            $ancienChefZoneId,
+            $ancienChefZoneNom,
+            $ancienAgentId,
+            $isReassignment,
+            $shouldNotifyChef,
+            &$notificationSent
+        ) {
+            $updatePayload = [
+                'zone_id' => $zone->id,
+                'chef_zone_id' => $chefZone->id,
+                'assigned_by_id' => $actor->id,
+                'assigned_at' => now(),
+            ];
+
+            if (array_key_exists('target_agent_id', $validated)) {
+                $updatePayload['target_agent_id'] = $validated['target_agent_id'];
+            }
+
+            $visite->update($updatePayload);
+
+            AuditService::log(
+                $isReassignment ? 'reaffectation_chef_zone_visite' : 'assignation_zone_visite',
+                $visite,
+                [
+                    'ancien_zone_id' => $ancienZoneId,
+                    'zone_id' => $zone->id,
+                    'zone_nom' => $zone->nom,
+                    'ancien_chef_zone_id' => $ancienChefZoneId,
+                    'ancien_chef_zone_nom' => $ancienChefZoneNom,
+                    'chef_zone_id' => $chefZone->id,
+                    'chef_zone_nom' => $chefZone->full_name ?: $chefZone->email,
+                    'assigned_by_id' => $actor->id,
+                    'assigned_by_nom' => $actor->full_name ?: $actor->email,
+                    'assigned_at' => $visite->assigned_at?->toIso8601String(),
+                    'ancien_agent_id' => $ancienAgentId,
+                    'target_agent_id' => $visite->target_agent_id,
+                    'est_reaffectation' => $isReassignment,
+                ]
+            );
+
+            if ($shouldNotifyChef) {
+                $reference = 'VIS-' . str_pad((string) $visite->id, 5, '0', STR_PAD_LEFT);
+                $prop = $visite->propriete;
+
+                $typeLabel = match ($prop?->type) {
+                    'parcelle' => 'Parcelle',
+                    'chambre' => 'Chambre',
+                    default => 'Maison',
+                };
+                $txLabel = ($prop?->transaction_type === 'vente') ? 'en vente' : 'en location';
+                $bienConcerne = "{$typeLabel} {$txLabel}";
+
+                $localisationParts = array_values(array_filter([
+                    $prop?->quartier,
+                    $prop?->commune,
+                ]));
+                $localisation = ! empty($localisationParts)
+                    ? implode(', ', $localisationParts)
+                    : $zone->commune;
+
+                $dateFormatee = $visite->scheduled_date
+                    ? $visite->scheduled_date->format('d/m/Y à H\hi')
+                    : 'Date à confirmer';
+
+                $chefNom = $chefZone->full_name ?: $chefZone->email;
+                $adminLabel = $actor->isSuperAdminPrincipal() || $actor->isSuperAdminTechnique()
+                    ? 'le Super Administrateur'
+                    : ($actor->full_name ?: 'l\'administrateur');
+
+                $message = "Bonjour {$chefNom},\n\n"
+                    . "Une nouvelle demande de visite physique vous a été attribuée par {$adminLabel}.\n\n"
+                    . "Informations de la demande :\n"
+                    . "- Référence de la visite : {$reference}\n"
+                    . "- Bien concerné : {$bienConcerne}\n"
+                    . "- Localisation : {$localisation}\n"
+                    . "- Date souhaitée : {$dateFormatee}\n"
+                    . "- Zone géographique : {$zone->nom}\n\n"
+                    . 'Veuillez consulter votre espace pour prendre connaissance de cette demande et assurer son suivi.';
+
+                NotificationInterne::create([
+                    'user_id' => $chefZone->id,
+                    'type' => 'visite_assignee_chef_zone',
+                    'titre' => 'Nouvelle demande de visite physique à prendre en charge',
+                    'message' => $message,
+                    'data' => [
+                        'visite_id' => $visite->id,
+                        'reference_visite' => $reference,
+                        'property_id' => $visite->property_id,
+                        'bien_concerne' => $bienConcerne,
+                        'localisation' => $localisation,
+                        'scheduled_date' => $visite->scheduled_date?->toIso8601String(),
+                        'date_souhaitee_formatee' => $dateFormatee,
+                        'zone_id' => $zone->id,
+                        'zone_nom' => $zone->nom,
+                        'assigned_by_id' => $actor->id,
+                        'assigned_by_nom' => $actor->full_name ?: $actor->email,
+                        'action_label' => 'Consulter la demande',
+                        'action_url' => "/admin?tab=visites&visiteId={$visite->id}",
+                        'is_reassignment' => $isReassignment,
+                    ],
+                    'lu' => false,
+                ]);
+
+                $notificationSent = true;
+            }
+        });
+
+        $chefNom = $chefZone->full_name ?: $chefZone->email;
 
         return response()->json([
             'success' => true,
-            'message' => "La visite a été assignée avec succès à la zone '{$zone->nom}'.",
-            'data' => new VisiteClientResource($visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone'])),
+            'notification_sent' => $notificationSent,
+            'message' => $isReassignment
+                ? "La visite a été réaffectée à {$chefNom} ({$zone->nom}) et une notification lui a été envoyée."
+                : "La visite a été affectée à {$chefNom} ({$zone->nom})" . ($notificationSent ? ' et une notification lui a été envoyée.' : '.'),
+            'data' => new VisiteClientResource($visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])),
         ]);
     }
 
@@ -371,18 +550,6 @@ class VisiteAdminController extends Controller
 
     protected function canAccessVisite(User $user, Visite_client $visite): bool
     {
-        if (! $user->isResponsableZone() || $user->isSuperAdminPrincipal() || $user->isSuperAdminTechnique()) {
-            return true;
-        }
-
-        $userZoneId = $user->zone_id;
-        $propZoneId = $visite->propriete?->zone_id;
-        $visiteZoneId = $visite->zone_id;
-        $isAssigned = (int) $visite->target_agent_id === (int) $user->id;
-        $commune = $user->zone?->commune;
-        $isSameCommune = $commune && $visite->propriete?->commune
-            && str_contains(mb_strtolower($visite->propriete->commune), mb_strtolower($commune));
-
-        return $visiteZoneId === $userZoneId || $propZoneId === $userZoneId || $isAssigned || $isSameCommune;
+        return $visite->isAccessibleByAdminUser($user);
     }
 }

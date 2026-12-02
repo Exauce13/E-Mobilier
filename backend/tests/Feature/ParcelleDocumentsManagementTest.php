@@ -290,4 +290,72 @@ class ParcelleDocumentsManagementTest extends TestCase
         $this->get("/api/proprietes/{$propId}/documents/{$docId}/signed-download")->assertStatus(403);
         $this->get($signedUrl . 'tampered')->assertStatus(403);
     }
+
+    /**
+     * Sécurité consultation vs gestion :
+     * Sur un bien PUBLIÉ, un visiteur (401) et un client non propriétaire (403) ne peuvent
+     * JAMAIS ajouter, remplacer ni supprimer de documents via l'API, tandis que le propriétaire
+     * et le Super Admin conservent la gestion complète.
+     */
+    public function test_visitor_and_non_owner_client_cannot_add_replace_or_delete_documents_on_published_property(): void
+    {
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/proprietes', $this->baseParcellePayload([
+                'titre_foncier' => UploadedFile::fake()->create('tf_publie.pdf', 150, 'application/pdf'),
+            ]));
+        $res->assertStatus(201);
+        $propId = $res->json('data.propriete.id');
+        $docId = $res->json('data.propriete.documents.0.id');
+
+        // 1. Visiteur non authentifié : consultation fiche (200), mais ajout/remplacement/suppression refusés (401)
+        $this->app['auth']->forgetGuards();
+        $this->getJson("/api/proprietes/{$propId}")->assertStatus(200);
+
+        $this->postJson("/api/proprietes/{$propId}/documents", [
+            'document_type' => 'convention_vente',
+            'file' => UploadedFile::fake()->create('guest.pdf', 100, 'application/pdf'),
+        ])->assertStatus(401);
+
+        $this->putJson("/api/proprietes/{$propId}/documents/{$docId}", [
+            'file' => UploadedFile::fake()->create('guest_replace.pdf', 100, 'application/pdf'),
+        ])->assertStatus(401);
+
+        $this->deleteJson("/api/proprietes/{$propId}/documents/{$docId}")
+            ->assertStatus(401);
+
+        // 2. Client tiers authentifié : peut consulter le bien publié (200) mais NE PEUT PAS modifier ses documents (403)
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->otherUser, 'sanctum')
+            ->getJson("/api/proprietes/{$propId}")
+            ->assertStatus(200);
+
+        $this->actingAs($this->otherUser, 'sanctum')
+            ->postJson("/api/proprietes/{$propId}/documents", [
+                'document_type' => 'convention_vente',
+                'file' => UploadedFile::fake()->create('intruder.pdf', 100, 'application/pdf'),
+            ])->assertStatus(403);
+
+        $this->actingAs($this->otherUser, 'sanctum')
+            ->putJson("/api/proprietes/{$propId}/documents/{$docId}", [
+                'file' => UploadedFile::fake()->create('intruder_replace.pdf', 100, 'application/pdf'),
+            ])->assertStatus(403);
+
+        $this->actingAs($this->otherUser, 'sanctum')
+            ->deleteJson("/api/proprietes/{$propId}/documents/{$docId}")
+            ->assertStatus(403);
+
+        // 3. Super Admin / auteur autorisé peut toujours ajouter, remplacer et supprimer
+        $this->app['auth']->forgetGuards();
+        $added = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/proprietes/{$propId}/documents", [
+                'document_type' => 'convention_vente',
+                'file' => UploadedFile::fake()->create('admin_add.pdf', 100, 'application/pdf'),
+            ]);
+        $added->assertStatus(201);
+        $addedId = $added->json('data.added.0.id');
+
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->deleteJson("/api/proprietes/{$propId}/documents/{$addedId}")
+            ->assertStatus(200);
+    }
 }

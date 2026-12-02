@@ -119,10 +119,8 @@ class PosteRequest extends FormRequest
             $mergeData['avance_mois'] = 0;
         }
 
-        // Pour une parcelle en location, si avance_mois n'est pas fourni, défaut à 0 (ex: bail annuel sans avance mensuelle)
-        if ($type === 'parcelle' && $transactionType === 'location' && (! $this->filled('avance_mois') && ! isset($mergeData['avance_mois']))) {
-            $mergeData['avance_mois'] = 0;
-        }
+        // Pour une parcelle en location, si avance_mois est omis/vide, conserver null (facultatif) ;
+        // si renseigné explicitement, il sera validé entre 1 et 12 mois.
 
         // Mapping kkiapay_transaction_id / transactionId
         if ($this->has('transactionId') && ! $this->has('kkiapay_transaction_id')) {
@@ -145,7 +143,20 @@ class PosteRequest extends FormRequest
      */
     public function rules(): array
     {
-        $isChambreLocation = $this->input('type') === 'chambre' && $this->input('transaction_type') === 'location';
+        $type = $this->input('type');
+        $transactionType = $this->input('transaction_type');
+        $isChambreLocation = $type === 'chambre' && $transactionType === 'location';
+        $isLocation = $transactionType === 'location';
+
+        // Règle stricte pour l'avance locative (en mois, entier compris entre 1 et 12) :
+        // - Location maison / chambre : obligatoire, entier de 1 à 12 mois
+        // - Location parcelle : facultatif, mais si renseigné doit être un entier de 1 à 12 mois
+        // - Vente : non applicable (forcé à 0 en base)
+        $avanceRules = $isLocation
+            ? ($type === 'parcelle'
+                ? ['nullable', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:12']
+                : ['required', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:12'])
+            : ['nullable', 'regex:/^\d+$/', 'integer', 'min:0', 'max:12'];
 
         return [
             // Identifiant de transaction Kkiapay
@@ -166,7 +177,7 @@ class PosteRequest extends FormRequest
                 ? ['nullable', 'numeric', 'min:1']
                 : ['required', 'numeric', 'min:1'],
             'nombres_chambres' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0'],
-            'avance_mois' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0', 'max:120'],
+            'avance_mois' => $avanceRules,
             'rental_period' => ['nullable', 'string', 'in:mensuel,trimestriel,semestriel,annuel'],
             'rental_duration_min' => ['nullable', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:1200'],
             'rental_conditions' => ['nullable', 'string', 'max:3000'],
@@ -191,13 +202,13 @@ class PosteRequest extends FormRequest
             'document_types' => ['nullable', 'array'],
             'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,certificat_etat_lieux,cec,plan_cadastral,autre'],
 
-            // Photos (max 15 photos, max 12 Mo par photo)
+            // Photos (max 15 photos, max 20 Mo = 20480 Ko par photo)
             'photos' => ['nullable', 'array', 'max:15'],
-            'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
-            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
+            'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
+            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
 
-            // Vidéos (max 50 Mo par vidéo)
-            'videos' => ['nullable', 'array'],
+            // Vidéos (max 5 vidéos, max 50 Mo = 51200 Ko par vidéo)
+            'videos' => ['nullable', 'array', 'max:5'],
             'videos.*' => ['file', 'mimes:mp4,mov,avi,webm,mkv', 'max:51200'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,avi,webm,mkv', 'max:51200'],
 
@@ -361,9 +372,11 @@ class PosteRequest extends FormRequest
             'prix.min' => 'Le prix ne peut pas être négatif.',
             'nombres_chambres.regex' => 'Le nombre de chambres doit contenir uniquement des chiffres entiers positifs.',
             'nombres_chambres.integer' => 'Le nombre de chambres doit être un nombre entier.',
-            'avance_mois.regex' => "L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).",
-            'avance_mois.integer' => "Le nombre de mois d'avance doit être un nombre entier positif.",
-            'avance_mois.min' => "Le nombre de mois d'avance ne peut pas être négatif.",
+            'avance_mois.required' => "Le nombre de mois d'avance est obligatoire pour une location (entre 1 et 12 mois).",
+            'avance_mois.regex' => "L'avance doit être un nombre entier compris entre 1 et 12 mois.",
+            'avance_mois.integer' => "L'avance doit être un nombre entier compris entre 1 et 12 mois.",
+            'avance_mois.min' => "L'avance minimale autorisée est de 1 mois.",
+            'avance_mois.max' => "L'avance maximale autorisée est de 12 mois.",
             'rental_duration_min.regex' => 'La durée minimale de location doit contenir uniquement des chiffres entiers positifs.',
             'rental_duration_min.integer' => 'La durée minimale de location doit être un nombre entier positif.',
             'rental_duration_min.min' => 'La durée minimale de location doit être au moins égale à 1 mois.',
@@ -404,17 +417,22 @@ class PosteRequest extends FormRequest
             'photos.*.uploaded' => "La photo n'a pas pu être envoyée. Vérifiez que sa taille ne dépasse pas la limite du serveur ({$uploadMax}).",
             'photos.*.file' => 'Chaque photo doit être un fichier image valide.',
             'photos.*.mimes' => 'Les photos doivent être au format JPG, JPEG, PNG ou WEBP.',
-            'photos.*.max' => 'Chaque photo ne doit pas dépasser 12 Mo.',
+            'photos.*.max' => 'Chaque photo ne doit pas dépasser 20 Mo.',
 
             'photo.uploaded' => "La photo n'a pas pu être envoyée. Vérifiez que sa taille ne dépasse pas la limite du serveur ({$uploadMax}).",
             'photo.file' => 'La photo doit être un fichier image valide.',
             'photo.mimes' => 'La photo doit être au format JPG, JPEG, PNG ou WEBP.',
-            'photo.max' => 'La photo ne doit pas dépasser 12 Mo.',
+            'photo.max' => 'La photo ne doit pas dépasser 20 Mo.',
 
+            'videos.max' => 'Vous pouvez envoyer au maximum 5 vidéos par annonce.',
             'videos.*.uploaded' => "La vidéo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
             'videos.*.file' => 'Chaque vidéo doit être un fichier vidéo valide.',
             'videos.*.mimes' => 'Les vidéos doivent être au format MP4, MOV, AVI, WEBM ou MKV.',
             'videos.*.max' => 'Chaque vidéo ne doit pas dépasser 50 Mo.',
+            'video.uploaded' => "La vidéo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
+            'video.file' => 'La vidéo doit être un fichier vidéo valide.',
+            'video.mimes' => 'La vidéo doit être au format MP4, MOV, AVI, WEBM ou MKV.',
+            'video.max' => 'La vidéo ne doit pas dépasser 50 Mo.',
 
             'medias.*.uploaded' => "Un média n'a pas pu être envoyé (limite serveur : {$uploadMax}).",
             'medias.*.file' => 'Chaque média doit être un fichier valide.',

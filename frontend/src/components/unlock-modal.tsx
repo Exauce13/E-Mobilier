@@ -70,16 +70,7 @@ export function UnlockModal({
               {property.title}
             </Text>
 
-            {!paymentsEnabled ? (
-              <View style={[styles.infoBox, { backgroundColor: '#FFFBEB' }]}>
-                <Text style={[styles.infoTitle, { color: '#92400E' }]}>
-                  Paiements temporairement indisponibles
-                </Text>
-                <Text style={[styles.infoDesc, { color: '#78350F' }]}>
-                  {paymentsDisabledMessage} Vous pouvez consulter la fiche détaillée du bien sans paiement.
-                </Text>
-              </View>
-            ) : property.isUnlocked ? (
+            {!paymentsEnabled ? null : property.isUnlocked ? (
               <View style={[styles.infoBox, { backgroundColor: theme.badgeGreenBg }]}>
                 <Text style={[styles.infoTitle, { color: theme.badgeGreenText }]}>
                   Accès complet actif

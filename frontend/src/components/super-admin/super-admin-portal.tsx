@@ -1,8 +1,7 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Activity,
-  Bell,
   Building2,
   Calendar,
   CalendarCheck,
@@ -47,6 +46,11 @@ import {
   SuperAdminProfileSection,
   SuperAdminSettingsSection,
 } from '@/components/super-admin/super-admin-sections';
+import {
+  SuperAdminInspectionModal,
+  SuperAdminNotificationBell,
+  type SupervisionInspectionTarget,
+} from '@/components/super-admin/super-admin-supervision-center';
 import { useAuth } from '@/context/auth-context';
 import { useResponsive } from '@/hooks/use-responsive';
 import type {
@@ -145,16 +149,44 @@ export function SuperAdminPrincipalPortal({
 }: {
   initialPage?: SuperAdminPageKey;
 }) {
+  const params = useLocalSearchParams<{
+    section?: string;
+    subTab?: string;
+    inspectType?: string;
+    inspectId?: string;
+  }>();
   const { width, isSmallMobile, isDesktop, isLargeDesktop, contentMaxWidth, horizontalPadding } = useResponsive();
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const { user, unreadNotificationsCount, isFinancialOwner, logout } = useAuth();
+  const { user, isFinancialOwner, logout } = useAuth();
+  const requestedPage = (params.section as SuperAdminPageKey | undefined) || initialPage;
   const safeInitialPage: SuperAdminPageKey =
-    initialPage === 'finance' && !isFinancialOwner ? 'dashboard' : initialPage;
+    requestedPage === 'finance' && !isFinancialOwner
+      ? 'dashboard'
+      : requestedPage in PAGE_META
+      ? requestedPage
+      : initialPage;
   const [activePage, setActivePage] = useState<SuperAdminPageKey>(safeInitialPage);
-  const [visitesSubTab, setVisitesSubTab] = useState<'visites' | 'demandes'>('visites');
+  const [visitesSubTab, setVisitesSubTab] = useState<'visites' | 'demandes'>(
+    params.subTab === 'demandes' ? 'demandes' : 'visites'
+  );
+  const [focusVisiteId, setFocusVisiteId] = useState<number | null>(null);
   const [equipeSubTab, setEquipeSubTab] = useState<'governance' | 'kyc'>('governance');
+  const [inspectTarget, setInspectTarget] = useState<SupervisionInspectionTarget | null>(() => {
+    const idNum = Number(params.inspectId);
+    if (
+      (params.inspectType === 'publication' ||
+        params.inspectType === 'visite' ||
+        params.inspectType === 'demande') &&
+      Number.isInteger(idNum) &&
+      idNum > 0
+    ) {
+      return { type: params.inspectType, id: idNum };
+    }
+    return null;
+  });
+  const [postsRefreshKey, setPostsRefreshKey] = useState(0);
 
   const [sidebarBadges, setSidebarBadges] = useState<SuperAdminSidebarBadges>({
     moderation: 0,
@@ -371,20 +403,10 @@ export function SuperAdminPrincipalPortal({
                 </Pressable>
               )}
 
-              <Pressable
-                accessibilityLabel="Notifications"
-                onPress={() => router.push('/notifications' as any)}
-                style={styles.notifBtn}>
-                <Bell size={15} color={SA_COLORS.text} strokeWidth={2.2} />
-                {!isSmallMobile && <Text style={styles.notifBtnText}>Notifs</Text>}
-                {unreadNotificationsCount > 0 && (
-                  <View style={styles.notifCount}>
-                    <Text style={styles.notifCountText}>
-                      {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
+              <SuperAdminNotificationBell
+                compact={isSmallMobile}
+                onInspect={(target) => setInspectTarget(target)}
+              />
 
               <Pressable onPress={() => setActivePage('profil')} style={styles.headerProfilePill}>
                 {user?.photo_url ? (
@@ -525,12 +547,18 @@ export function SuperAdminPrincipalPortal({
             {activePage === 'finance' && isFinancialOwner && <SuperAdminFinanceSection />}
             {activePage === 'publish' && <PublishPropertyForm mode="admin" bottomPadding={32} />}
             {activePage === 'moderation' && (
-              <SuperAdminPostsSection onOpenPublish={() => setActivePage('publish')} />
+              <SuperAdminPostsSection
+                key={`posts-${postsRefreshKey}`}
+                onOpenPublish={() => setActivePage('publish')}
+                onInspectPublication={(id) => setInspectTarget({ type: 'publication', id })}
+              />
             )}
 
             {activePage === 'visites' && (
               <VisitesDemandesWorkspace
+                key={`visites-${focusVisiteId ?? 'all'}`}
                 activeTab={visitesSubTab}
+                initialVisiteId={focusVisiteId}
                 onTabChange={setVisitesSubTab}
                 onCharteRequired={noopCharte}
               />
@@ -567,6 +595,25 @@ export function SuperAdminPrincipalPortal({
           </ScrollView>
         </View>
       </View>
+
+      <SuperAdminInspectionModal
+        target={inspectTarget}
+        onClose={() => setInspectTarget(null)}
+        onJumpToSection={(section, entityId) => {
+          if (section === 'visites') {
+            setFocusVisiteId(entityId);
+            setVisitesSubTab('visites');
+            setActivePage('visites');
+          } else if (section === 'demandes') {
+            setFocusVisiteId(null);
+            setVisitesSubTab('demandes');
+            setActivePage('visites');
+          } else {
+            setActivePage('moderation');
+          }
+        }}
+        onModerationChanged={() => setPostsRefreshKey((k) => k + 1)}
+      />
     </SafeAreaView>
   );
 }

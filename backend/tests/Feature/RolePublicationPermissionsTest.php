@@ -121,10 +121,10 @@ class RolePublicationPermissionsTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.propriete.user_id', $this->superAdminPrincipal->id)
             ->assertJsonPath('data.propriete.author_role', 'Super Admin Principal')
-            ->assertJsonPath('data.propriete.status', 'published');
+            ->assertJsonPath('data.propriete.status', 'pending');
 
         $propId = $res->json('data.propriete.id');
-        $this->assertNotNull($res->json('data.propriete.published_at'));
+        $this->assertNull($res->json('data.propriete.published_at'));
 
         // Visible dans /api/mes-proprietes
         $listRes = $this->actingAs($this->superAdminPrincipal, 'sanctum')->getJson('/api/mes-proprietes');
@@ -152,10 +152,10 @@ class RolePublicationPermissionsTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.propriete.user_id', $this->secretaire->id)
             ->assertJsonPath('data.propriete.author_role', 'Secrétaire')
-            ->assertJsonPath('data.propriete.status', 'published');
+            ->assertJsonPath('data.propriete.status', 'pending');
 
         $ownPropId = $res->json('data.propriete.id');
-        $this->assertNotNull($res->json('data.propriete.published_at'));
+        $this->assertNull($res->json('data.propriete.published_at'));
 
         // 2. Peut consulter et modifier son propre bien
         $this->actingAs($this->secretaire, 'sanctum')
@@ -214,10 +214,10 @@ class RolePublicationPermissionsTest extends TestCase
             ->assertJsonPath('data.propriete.user_id', $this->chefDeZone->id)
             ->assertJsonPath('data.propriete.author_role', 'Responsable de zone')
             ->assertJsonPath('data.propriete.zone_id', $this->zoneA->id)
-            ->assertJsonPath('data.propriete.status', 'published');
+            ->assertJsonPath('data.propriete.status', 'pending');
 
         $ownPropId = $res->json('data.propriete.id');
-        $this->assertNotNull($res->json('data.propriete.published_at'));
+        $this->assertNull($res->json('data.propriete.published_at'));
 
         // 2. Peut modifier son propre bien
         $this->actingAs($this->chefDeZone, 'sanctum')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Client;
 
+use App\Events\PropertySubmittedForSupervision;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PosteRequest;
 use App\Http\Requests\UpdatePosteRequest;
@@ -11,6 +12,7 @@ use App\Models\Proprietes;
 use App\Models\Proprietes_document;
 use App\Models\Proprietes_media;
 use App\Models\User;
+use App\Models\Visite_client;
 use App\Models\Zone;
 use App\Services\AuditService;
 use App\Services\KkiapayService;
@@ -419,7 +421,6 @@ class PosteController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors du déblocage du bien.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -448,11 +449,25 @@ class PosteController extends Controller
         $unlockFee = $paymentsEnabled ? $tarifs['deblocage_coordonnees'] : 0;
         $visitFee = $paymentsEnabled ? $tarifs['visite'] : 0;
 
+        $userVisit = ($user && ! $isOwner)
+            ? Visite_client::findForUserAndProperty((int) $user->id, (int) $propriete->id)
+            : null;
+
         $data = $propriete->toArray();
         $data['is_unlocked'] = $isUnlocked;
         $data['payments_enabled'] = $paymentsEnabled;
         $data['unlock_fee'] = $unlockFee;
         $data['visit_fee'] = $visitFee;
+        $data['has_existing_visit'] = $userVisit !== null;
+        $data['user_visit'] = $userVisit ? [
+            'id' => $userVisit->id,
+            'status' => $userVisit->status,
+            'scheduled_date' => $userVisit->scheduled_date,
+            'is_fee_paid' => (bool) $userVisit->is_fee_paid,
+            'instructions_itineraire' => $userVisit->instructions_itineraire,
+            'compte_rendu' => $userVisit->compte_rendu,
+            'created_at' => $userVisit->created_at,
+        ] : null;
 
         if (! $isUnlocked) {
             // Verrouillage strict avant paiement des frais de déblocage (50 FCFA)
@@ -508,8 +523,8 @@ class PosteController extends Controller
         $type = $postrequest->input('type');
         $transactionType = $postrequest->input('transaction_type');
 
-        // Règle 1 : L'avance de loyer et les modalités locatives existent uniquement en location (forcées à 0 / null en vente)
-        $avanceMois = ($transactionType === 'location') ? (int) $postrequest->input('avance_mois', 0) : 0;
+        // Règle 1 : L'avance de loyer (en mois, 1 à 12) et les modalités locatives existent uniquement en location
+        $avanceMois = ($transactionType === 'location') ? (int) ($postrequest->input('avance_mois') ?? 0) : 0;
         $rentalPeriod = ($transactionType === 'location') ? ($postrequest->input('rental_period') ?: 'mensuel') : null;
         $rentalDurationMin = ($transactionType === 'location' && $postrequest->filled('rental_duration_min'))
             ? (int) $postrequest->input('rental_duration_min')
@@ -677,9 +692,10 @@ class PosteController extends Controller
                 $zoneId = Zone::whereRaw('LOWER(commune) = ?', [mb_strtolower($communeClean)])->value('id');
             }
 
-            $isDirectPublishRole = $user->isAnyAdmin();
-            $initialStatus = $isDirectPublishRole ? 'published' : 'pending';
-            $publishedAt = $isDirectPublishRole ? now() : null;
+            // Toute nouvelle publication (quel que soit le rôle de l'auteur) est soumise en attente de vérification
+            // afin que le Super Administrateur conserve le pouvoir de décision avant mise en ligne publique.
+            $initialStatus = 'pending';
+            $publishedAt = null;
 
             // 1. Création de la propriété
             $propriete = Proprietes::create([
@@ -739,6 +755,9 @@ class PosteController extends Controller
                 'published_at' => $propriete->published_at?->toIso8601String(),
             ], false, $user->id);
 
+            // Notification automatique de supervision à tous les Super Administrateurs (après enregistrement réussi uniquement)
+            PropertySubmittedForSupervision::dispatch($propriete);
+
             // Charger les relations pour la réponse
             $propriete->load(['media', 'documents', 'paiements', 'zone']);
 
@@ -767,7 +786,6 @@ class PosteController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => "Une erreur est survenue lors de l'enregistrement de la propriété.",
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -947,7 +965,6 @@ class PosteController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la modification de la propriété.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -1022,7 +1039,6 @@ class PosteController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la suppression de la propriété.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }

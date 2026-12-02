@@ -74,10 +74,11 @@ class InscriptionController extends Controller
                 ], 201);
             });
         } catch (\Throwable $e) {
+            Log::error('[INSCRIPTION_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la création du compte.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -329,10 +330,11 @@ class InscriptionController extends Controller
                 ],
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('[LOGIN_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la connexion.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -501,10 +503,11 @@ class InscriptionController extends Controller
                 ],
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('[OTP_VERIFY_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la vérification du code OTP.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -602,10 +605,11 @@ class InscriptionController extends Controller
 
             return response()->json($responsePayload, 200);
         } catch (\Throwable $e) {
+            Log::error('[OTP_RESEND_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors du renvoi du code OTP.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -665,10 +669,11 @@ class InscriptionController extends Controller
                 'redirect_to' => $wasSuperAdmin ? '/super-admin/login' : '/login',
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('[LOGOUT_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la déconnexion.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -723,10 +728,11 @@ class InscriptionController extends Controller
                 ],
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('[PROFIL_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la récupération du profil.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -860,10 +866,11 @@ class InscriptionController extends Controller
                 ],
             ], 200);
         } catch (\Throwable $e) {
+            Log::error('[PHOTO_PROFIL_ERROR] ' . $e->getMessage(), ['exception' => $e::class]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Impossible de mettre à jour la photo de profil.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }

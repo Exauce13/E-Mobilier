@@ -1,9 +1,9 @@
-import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
   Calendar,
+  CheckCircle2,
   Download,
   Droplets,
   Eye,
@@ -12,13 +12,10 @@ import {
   Heart,
   Lock,
   MapPin,
-  RefreshCw,
   Route,
   ShieldCheck,
   Sparkles,
-  Trash2,
   Unlock,
-  Upload,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -51,8 +48,8 @@ import { favoritesStorage } from '@/services/local-store';
 import {
   PARCELLE_DOCUMENT_OPTIONS,
   type BackendProperty,
-  type ParcelleDocumentType,
   type PropertyDocumentItem,
+  type PropertyUserVisitSummary,
 } from '@/types/api';
 import {
   formatFcfa,
@@ -71,8 +68,8 @@ export default function PropertyDetailScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isDesktop, contentMaxWidth, horizontalPadding } = useResponsive();
-  const { user, isAuthenticated, isAgentMobilier, isAdminStaff, isSuperAdmin, hasRole, openAuthModal } = useAuth();
-  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
+  const { user, isAuthenticated, isAgentMobilier, isAdminStaff, openAuthModal } = useAuth();
+  const { tarifs, paymentsEnabled } = usePlatformConfig();
   const storageBaseUrl = useMemo(() => getStorageBaseUrl(), []);
 
   const [property, setProperty] = useState<BackendProperty | null>(null);
@@ -81,11 +78,11 @@ export default function PropertyDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [docBusyId, setDocBusyId] = useState<string | number | null>(null);
-  const [addDocType, setAddDocType] = useState<ParcelleDocumentType>('titre_foncier');
 
   const [unlockCheckoutOpen, setUnlockCheckoutOpen] = useState(false);
   const [visitCheckoutOpen, setVisitCheckoutOpen] = useState(false);
   const [submittingFreeVisit, setSubmittingFreeVisit] = useState(false);
+  const [cancellingVisit, setCancellingVisit] = useState(false);
   const [pendingVisitDate, setPendingVisitDate] = useState(() => formatLocalFutureDate(1, 10));
   const [visitDateError, setVisitDateError] = useState<string | null>(null);
 
@@ -149,33 +146,15 @@ export default function PropertyDetailScreen() {
     : '';
 
   const isOwnProperty = Boolean(property && user && String(property.user_id) === String(user.id));
-  const canManageDocuments = Boolean(
-    isAuthenticated && property && (isOwnProperty || isSuperAdmin || hasRole('Admin'))
-  );
+  const existingVisit: PropertyUserVisitSummary | null = property?.user_visit ?? null;
+  const hasExistingVisit = Boolean(property?.has_existing_visit || existingVisit);
+  const existingVisitStatus = existingVisit ? getStatusDisplay(existingVisit.status) : null;
   const statusDisplay = property ? getStatusDisplay(property.status) : null;
 
   const formatDocSize = (bytes?: number | null): string => {
     if (!bytes || bytes <= 0) return '';
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
-  };
-
-  const appendPickedDocToFormData = async (
-    formData: FormData,
-    field: string,
-    file: { uri: string; name: string; mimeType: string }
-  ) => {
-    if (Platform.OS === 'web') {
-      const response = await fetch(file.uri);
-      const blob = await response.blob();
-      formData.append(field, blob, file.name);
-    } else {
-      formData.append(field, {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType,
-      } as any);
-    }
   };
 
   const handleOpenDocument = async (doc: PropertyDocumentItem, inline: boolean) => {
@@ -193,105 +172,43 @@ export default function PropertyDetailScreen() {
       setDocBusyId(null);
     }
   };
-
-  const handleAddDocument = async (docType: ParcelleDocumentType) => {
-    if (!property) return;
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
-      multiple: false,
-      copyToCacheDirectory: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const file = picked.assets[0];
-    setDocBusyId(`add-${docType}`);
-    try {
-      const fd = new FormData();
-      fd.append('document_type', docType);
-      await appendPickedDocToFormData(fd, 'file', {
-        uri: file.uri,
-        name: file.name || `${docType}.pdf`,
-        mimeType: file.mimeType || 'application/pdf',
-      });
-      const res = await propertyDocumentsApi.upload(property.id, fd);
-      if (!res.success) {
-        showMessage('Erreur', res.message || "Impossible d'ajouter ce document.");
-        return;
-      }
-      if (res.data?.documents) {
-        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
-      } else {
-        await loadDetail();
-      }
-      showMessage('Document ajouté', res.message || 'Le document a été enregistré avec succès.');
-    } finally {
-      setDocBusyId(null);
-    }
-  };
-
-  const handleReplaceDocument = async (doc: PropertyDocumentItem) => {
-    if (!property) return;
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
-      multiple: false,
-      copyToCacheDirectory: true,
-    });
-    if (picked.canceled || !picked.assets?.length) return;
-    const file = picked.assets[0];
-    setDocBusyId(`replace-${doc.id}`);
-    try {
-      const fd = new FormData();
-      if (doc.document_type) fd.append('document_type', doc.document_type);
-      await appendPickedDocToFormData(fd, 'file', {
-        uri: file.uri,
-        name: file.name || `document_${doc.id}.pdf`,
-        mimeType: file.mimeType || 'application/pdf',
-      });
-      const res = await propertyDocumentsApi.replace(property.id, doc.id, fd);
-      if (!res.success) {
-        showMessage('Erreur', res.message || 'Impossible de remplacer ce document.');
-        return;
-      }
-      if (res.data?.documents) {
-        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
-      } else {
-        await loadDetail();
-      }
-      showMessage('Document remplacé', res.message || 'Le document a été remplacé avec succès.');
-    } finally {
-      setDocBusyId(null);
-    }
-  };
-
-  const handleDeleteDocument = async (doc: PropertyDocumentItem) => {
-    if (!property) return;
-    const label = doc.document_label || (doc.document_type || 'Document').replace(/_/g, ' ');
-    const ok = await confirmDialog(
-      'Supprimer ce document ?',
-      `Voulez-vous supprimer « ${label} » de cette fiche ?`,
-      'Supprimer',
-      'Annuler'
-    );
-    if (!ok) return;
-    setDocBusyId(`delete-${doc.id}`);
-    try {
-      const res = await propertyDocumentsApi.remove(property.id, doc.id);
-      if (!res.success) {
-        showMessage('Erreur', res.message || 'Impossible de supprimer ce document.');
-        return;
-      }
-      if (res.data?.documents) {
-        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
-      } else {
-        await loadDetail();
-      }
-      showMessage('Document supprimé', res.message || 'Document supprimé avec succès.');
-    } finally {
-      setDocBusyId(null);
-    }
-  };
   const effectivePaymentsEnabled = paymentsEnabled && property?.payments_enabled !== false;
   const unlockFee = property?.unlock_fee ?? tarifs?.deblocage_coordonnees;
   const visitFee = property?.visit_fee ?? tarifs?.visite;
+
+  const handleCancelExistingVisit = async () => {
+    if (!existingVisit) return;
+    const ok = await confirmDialog(
+      'Annuler cette demande de visite ?',
+      'Votre demande sera marquée comme annulée et conservée dans votre historique. Vous ne pourrez pas effectuer une deuxième demande pour ce bien.',
+      'Oui, annuler',
+      'Garder'
+    );
+    if (!ok) return;
+
+    setCancellingVisit(true);
+    try {
+      const res = await visitesApi.cancelVisit(existingVisit.id);
+      if (res.success) {
+        setProperty((prev) =>
+          prev
+            ? {
+                ...prev,
+                has_existing_visit: true,
+                user_visit: prev.user_visit
+                  ? { ...prev.user_visit, status: 'cancelled' }
+                  : null,
+              }
+            : prev
+        );
+        showMessage('Demande annulée', res.message || 'La demande de visite a été annulée.');
+      } else {
+        showMessage('Erreur', res.message || "Impossible d'annuler cette demande.");
+      }
+    } finally {
+      setCancellingVisit(false);
+    }
+  };
 
   const handleStartVisitCheckout = async () => {
     setVisitDateError(null);
@@ -301,6 +218,13 @@ export default function PropertyDetailScreen() {
     }
     if (isOwnProperty || !property) {
       showMessage('Action impossible', 'Vous ne pouvez pas demander une visite sur votre propre annonce.');
+      return;
+    }
+    if (hasExistingVisit) {
+      showMessage(
+        'Demande déjà effectuée',
+        'Vous avez déjà effectué une demande de visite pour ce bien. Vous ne pouvez pas effectuer une deuxième demande.'
+      );
       return;
     }
     const trimmed = pendingVisitDate.trim();
@@ -316,8 +240,38 @@ export default function PropertyDetailScreen() {
           scheduled_date: trimmed,
         });
         if (!res.success) {
-          showMessage('Erreur', res.message || "Impossible d'enregistrer la visite.");
+          if (res.statusCode === 409 || res.code === 'VISIT_ALREADY_EXISTS') {
+            const existingFromApi = (res.data as any)?.existing_visit as PropertyUserVisitSummary | undefined;
+            if (existingFromApi) {
+              setProperty((prev) =>
+                prev ? { ...prev, has_existing_visit: true, user_visit: existingFromApi } : prev
+              );
+            } else {
+              void loadDetail();
+            }
+          }
+          showMessage('Demande impossible', res.message || "Impossible d'enregistrer la visite.");
           return;
+        }
+        const createdVisit = res.data?.visite;
+        if (createdVisit) {
+          setProperty((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  has_existing_visit: true,
+                  user_visit: {
+                    id: createdVisit.id,
+                    status: createdVisit.status,
+                    scheduled_date: createdVisit.scheduled_date,
+                    is_fee_paid: createdVisit.is_fee_paid,
+                    instructions_itineraire: createdVisit.instructions_itineraire,
+                    compte_rendu: createdVisit.compte_rendu,
+                    created_at: createdVisit.created_at,
+                  },
+                }
+              : prev
+          );
         }
         showMessage(
           'Visite enregistrée',
@@ -658,334 +612,299 @@ export default function PropertyDetailScreen() {
                       </View>
                     )}
 
-                    {/* Documents administratifs (consultation, téléchargement & gestion post-publication) */}
-                    {(property.documents && property.documents.length > 0) ||
-                    canManageDocuments ||
-                    property.type === 'parcelle' ? (
-                      <View
-                        onLayout={(e) => {
-                          docsSectionYRef.current = e.nativeEvent.layout.y;
-                          if (section === 'documents' && !didAutoScrollRef.current) {
-                            didAutoScrollRef.current = true;
-                            setTimeout(() => {
-                              scrollViewRef.current?.scrollTo({
-                                y: Math.max(0, docsSectionYRef.current + 360),
-                                animated: true,
-                              });
-                            }, 180);
-                          }
-                        }}
-                        style={{
-                          gap: 10,
-                          marginTop: 8,
-                          ...(section === 'documents'
-                            ? {
-                                borderWidth: 1.5,
-                                borderColor: theme.primary,
-                                borderRadius: 14,
-                                padding: 12,
-                              }
-                            : {}),
-                        }}>
-                        <Text style={[styles.docHeader, { color: theme.text }]}>
-                          Documents administratifs ({property.documents?.length ?? 0})
-                        </Text>
-
-                        {property.documents && property.documents.length > 0 ? (
-                          property.documents.map((doc) => {
-                            const label =
-                              doc.document_label ||
-                              PARCELLE_DOCUMENT_OPTIONS.find(
-                                (o) => o.key === (doc.document_type || doc.type)
-                              )?.label ||
-                              (doc.document_type || doc.type || 'Document')
-                                .replace(/_/g, ' ')
-                                .toUpperCase();
-                            const sizeText = formatDocSize(doc.file_size);
-                            const isBusy =
-                              docBusyId === `open-${doc.id}` ||
-                              docBusyId === `replace-${doc.id}` ||
-                              docBusyId === `delete-${doc.id}`;
-
-                            return (
-                              <View
-                                key={doc.id}
-                                style={[
-                                  styles.docRow,
-                                  {
-                                    borderColor: theme.cardBorder,
-                                    flexWrap: 'wrap',
-                                    backgroundColor: theme.backgroundElement,
-                                  },
-                                ]}>
-                                <FileText size={16} color={theme.primary} strokeWidth={2} />
-                                <View style={{ flex: 1, minWidth: 140 }}>
-                                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13 }}>
-                                    {label}
-                                  </Text>
-                                  <Text
-                                    numberOfLines={1}
-                                    style={{ color: theme.textSecondary, fontSize: 11, marginTop: 1 }}>
-                                    {doc.original_name || doc.nom || 'Pièce justificative'}
-                                    {sizeText ? ` • ${sizeText}` : ''}
-                                  </Text>
-                                </View>
-
-                                {isBusy ? (
-                                  <ActivityIndicator size="small" color={theme.primary} />
-                                ) : (
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                    <Pressable
-                                      onPress={() => void handleOpenDocument(doc, true)}
-                                      style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 4,
-                                        paddingHorizontal: 9,
-                                        paddingVertical: 6,
-                                        borderRadius: 8,
-                                        backgroundColor: theme.primaryLight,
-                                      }}>
-                                      <Eye size={13} color={theme.primaryDark} strokeWidth={2.2} />
-                                      <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 11 }}>
-                                        Consulter
-                                      </Text>
-                                    </Pressable>
-
-                                    <Pressable
-                                      onPress={() => void handleOpenDocument(doc, false)}
-                                      style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 4,
-                                        paddingHorizontal: 9,
-                                        paddingVertical: 6,
-                                        borderRadius: 8,
-                                        borderWidth: 1,
-                                        borderColor: theme.cardBorder,
-                                        backgroundColor: theme.cardBackground,
-                                      }}>
-                                      <Download size={13} color={theme.text} strokeWidth={2.2} />
-                                      <Text style={{ color: theme.text, fontWeight: '700', fontSize: 11 }}>
-                                        Télécharger
-                                      </Text>
-                                    </Pressable>
-
-                                    {canManageDocuments && (
-                                      <>
-                                        <Pressable
-                                          onPress={() => void handleReplaceDocument(doc)}
-                                          style={{
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 4,
-                                            paddingHorizontal: 9,
-                                            paddingVertical: 6,
-                                            borderRadius: 8,
-                                            backgroundColor: '#FEF3C7',
-                                          }}>
-                                          <RefreshCw size={12} color="#92400E" strokeWidth={2.2} />
-                                          <Text style={{ color: '#92400E', fontWeight: '800', fontSize: 11 }}>
-                                            Remplacer
-                                          </Text>
-                                        </Pressable>
-
-                                        <Pressable
-                                          onPress={() => void handleDeleteDocument(doc)}
-                                          style={{
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 4,
-                                            paddingHorizontal: 9,
-                                            paddingVertical: 6,
-                                            borderRadius: 8,
-                                            backgroundColor: '#FEE2E2',
-                                          }}>
-                                          <Trash2 size={12} color="#B91C1C" strokeWidth={2.2} />
-                                          <Text style={{ color: '#B91C1C', fontWeight: '800', fontSize: 11 }}>
-                                            Supprimer
-                                          </Text>
-                                        </Pressable>
-                                      </>
-                                    )}
-                                  </View>
-                                )}
-                              </View>
-                            );
-                          })
-                        ) : (
-                          <Text style={[styles.detailLine, { color: theme.textSecondary }]}>
-                            Aucun document administratif joint pour le moment (documents facultatifs).
-                          </Text>
-                        )}
-
-                        {/* Ajout post-publication de documents (pour auteur / Super Admin / Admin) */}
-                        {canManageDocuments && (
-                          <View
-                            style={{
-                              borderWidth: 1,
-                              borderStyle: 'dashed',
+                    {/* Documents administratifs — mode consultation (lecture seule) */}
+                    <View
+                      onLayout={(e) => {
+                        docsSectionYRef.current = e.nativeEvent.layout.y;
+                        if (section === 'documents' && !didAutoScrollRef.current) {
+                          didAutoScrollRef.current = true;
+                          setTimeout(() => {
+                            scrollViewRef.current?.scrollTo({
+                              y: Math.max(0, docsSectionYRef.current + 360),
+                              animated: true,
+                            });
+                          }, 180);
+                        }
+                      }}
+                      style={{
+                        gap: 10,
+                        marginTop: 8,
+                        ...(section === 'documents'
+                          ? {
+                              borderWidth: 1.5,
                               borderColor: theme.primary,
-                              borderRadius: 12,
+                              borderRadius: 14,
                               padding: 12,
-                              gap: 8,
-                              marginTop: 4,
-                            }}>
-                            <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>
-                              Ajouter un document administratif (facultatif)
-                            </Text>
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                              {PARCELLE_DOCUMENT_OPTIONS.map((opt) => {
-                                const active = addDocType === opt.key;
-                                return (
+                            }
+                          : {}),
+                      }}>
+                      <Text style={[styles.docHeader, { color: theme.text }]}>
+                        Documents administratifs ({property.documents?.length ?? 0})
+                      </Text>
+
+                      {property.documents && property.documents.length > 0 ? (
+                        property.documents.map((doc) => {
+                          const label =
+                            doc.document_label ||
+                            PARCELLE_DOCUMENT_OPTIONS.find(
+                              (o) => o.key === (doc.document_type || doc.type)
+                            )?.label ||
+                            (doc.document_type || doc.type || 'Document')
+                              .replace(/_/g, ' ')
+                              .toUpperCase();
+                          const sizeText = formatDocSize(doc.file_size);
+                          const isBusy = docBusyId === `open-${doc.id}`;
+
+                          return (
+                            <View
+                              key={doc.id}
+                              style={[
+                                styles.docRow,
+                                {
+                                  borderColor: theme.cardBorder,
+                                  flexWrap: 'wrap',
+                                  backgroundColor: theme.backgroundElement,
+                                },
+                              ]}>
+                              <FileText size={16} color={theme.primary} strokeWidth={2} />
+                              <View style={{ flex: 1, minWidth: 140 }}>
+                                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13 }}>
+                                  {label}
+                                </Text>
+                                <Text
+                                  numberOfLines={1}
+                                  style={{ color: theme.textSecondary, fontSize: 11, marginTop: 1 }}>
+                                  {doc.original_name || doc.nom || 'Pièce justificative'}
+                                  {sizeText ? ` • ${sizeText}` : ''}
+                                </Text>
+                              </View>
+
+                              {isBusy ? (
+                                <ActivityIndicator size="small" color={theme.primary} />
+                              ) : (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                   <Pressable
-                                    key={opt.key}
-                                    onPress={() => setAddDocType(opt.key)}
+                                    onPress={() => void handleOpenDocument(doc, true)}
                                     style={{
-                                      paddingHorizontal: 10,
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      paddingHorizontal: 9,
                                       paddingVertical: 6,
-                                      borderRadius: 10,
-                                      borderWidth: 1,
-                                      backgroundColor: active ? theme.primary : theme.backgroundElement,
-                                      borderColor: active ? theme.primary : theme.cardBorder,
+                                      borderRadius: 8,
+                                      backgroundColor: theme.primaryLight,
                                     }}>
-                                    <Text
-                                      style={{
-                                        color: active ? '#FFFFFF' : theme.text,
-                                        fontSize: 11,
-                                        fontWeight: '700',
-                                      }}>
-                                      {opt.label}
+                                    <Eye size={13} color={theme.primaryDark} strokeWidth={2.2} />
+                                    <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 11 }}>
+                                      Consulter
                                     </Text>
                                   </Pressable>
-                                );
-                              })}
+
+                                  <Pressable
+                                    onPress={() => void handleOpenDocument(doc, false)}
+                                    style={{
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      paddingHorizontal: 9,
+                                      paddingVertical: 6,
+                                      borderRadius: 8,
+                                      borderWidth: 1,
+                                      borderColor: theme.cardBorder,
+                                      backgroundColor: theme.cardBackground,
+                                    }}>
+                                    <Download size={13} color={theme.text} strokeWidth={2.2} />
+                                    <Text style={{ color: theme.text, fontWeight: '700', fontSize: 11 }}>
+                                      Télécharger
+                                    </Text>
+                                  </Pressable>
+                                </View>
+                              )}
                             </View>
-                            <Pressable
-                              disabled={docBusyId !== null}
-                              onPress={() => void handleAddDocument(addDocType)}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: 8,
-                                paddingVertical: 10,
-                                paddingHorizontal: 14,
-                                borderRadius: 10,
-                                backgroundColor: theme.primaryLight,
-                              }}>
-                              <Upload size={15} color={theme.primaryDark} strokeWidth={2.2} />
-                              <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 12 }}>
-                                {docBusyId === `add-${addDocType}`
-                                  ? 'Envoi en cours...'
-                                  : `Joindre « ${
-                                      PARCELLE_DOCUMENT_OPTIONS.find((o) => o.key === addDocType)?.label
-                                    } »`}
-                              </Text>
-                            </Pressable>
-                          </View>
-                        )}
-                      </View>
-                    ) : null}
+                          );
+                        })
+                      ) : (
+                        <Text style={[styles.detailLine, { color: theme.textSecondary }]}>
+                          Aucun document administratif disponible pour le moment.
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 )}
               </View>
 
-              {/* RIGHT / ACTION SIDEBAR (MONOPOLE E-MOBILIER : VISITE PHYSIQUE PAYANTE 500 F UNIQUEMENT) */}
+              {/* RIGHT / ACTION SIDEBAR (VISITE PHYSIQUE — masqué pour le propriétaire du bien) */}
               <View style={[styles.sideCol, isDesktop && { flex: 1 }]}>
-                <View style={[styles.actionsPanel, { backgroundColor: theme.navy }]}>
-                  <View style={styles.inlineIconRow}>
-                    <Sparkles size={13} color="#FDE68A" strokeWidth={2.2} />
-                    <Text style={styles.panelEyebrow}>VISITE ENCADRÉE E-MOBILIER</Text>
-                  </View>
-                  <Text style={styles.panelTitle}>Demander une visite physique</Text>
-                  <Text style={styles.panelDesc}>
-                    Choisissez la date et l'heure souhaitées. Un conseiller terrain E-Mobilier
-                    organise et encadre votre visite sur place.
-                  </Text>
+                {!isOwnProperty && hasExistingVisit ? (
+                  <View style={[styles.actionsPanel, { backgroundColor: theme.navy }]}>
+                    <View style={styles.inlineIconRow}>
+                      <CheckCircle2 size={15} color="#34D399" strokeWidth={2.3} />
+                      <Text style={styles.panelEyebrow}>DEMANDE DE VISITE ENREGISTRÉE</Text>
+                    </View>
+                    <Text style={styles.panelTitle}>Demande de visite déjà effectuée</Text>
+                    <Text style={styles.panelDesc}>
+                      Vous avez déjà effectué une demande de visite pour ce bien. Vous ne pouvez pas
+                      effectuer une deuxième demande.
+                    </Text>
 
-                  {/* Quick Date Presets */}
-                  <View style={styles.presetRow}>
-                    {[
-                      { label: 'Demain 10h', val: formatLocalFutureDate(1, 10) },
-                      { label: 'Demain 15h', val: formatLocalFutureDate(1, 15) },
-                      { label: 'J+2 10h', val: formatLocalFutureDate(2, 10) },
-                    ].map((preset) => {
-                      const active = pendingVisitDate === preset.val;
-                      return (
-                        <Pressable
-                          key={preset.label}
-                          onPress={() => {
-                            setPendingVisitDate(preset.val);
+                    {existingVisit && (
+                      <View style={styles.existingVisitBox}>
+                        <View style={styles.existingVisitHeader}>
+                          <Text style={styles.existingVisitRef}>
+                            VIS-{String(existingVisit.id).padStart(5, '0')}
+                          </Text>
+                          {existingVisitStatus && (
+                            <View
+                              style={[
+                                styles.pill,
+                                { backgroundColor: existingVisitStatus.bg },
+                              ]}>
+                              <Text
+                                style={{
+                                  color: existingVisitStatus.text,
+                                  fontSize: 11,
+                                  fontWeight: '800',
+                                }}>
+                                {existingVisitStatus.label}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        <View style={styles.inlineIconRow}>
+                          <Calendar size={14} color="#CBD5E1" strokeWidth={2} />
+                          <Text style={styles.existingVisitMeta}>
+                            Date souhaitée :{' '}
+                            {new Date(existingVisit.scheduled_date).toLocaleString('fr-FR')}
+                          </Text>
+                        </View>
+
+                        {existingVisit.instructions_itineraire ? (
+                          <Text style={styles.existingVisitNote}>
+                            Consignes : {existingVisit.instructions_itineraire}
+                          </Text>
+                        ) : null}
+
+                        {existingVisit.compte_rendu ? (
+                          <Text style={styles.existingVisitNote}>
+                            Compte-rendu : {existingVisit.compte_rendu}
+                          </Text>
+                        ) : null}
+
+                        {existingVisit.status === 'cancelled' && (
+                          <Text style={styles.existingVisitCancelledHint}>
+                            Cette demande annulée reste enregistrée dans votre historique.
+                          </Text>
+                        )}
+                      </View>
+                    )}
+
+                    <View style={{ gap: 8 }}>
+                      <Pressable
+                        onPress={() =>
+                          router.push(
+                            (isAgentMobilier && !isAdminStaff
+                              ? '/agent-space'
+                              : '/client?tab=visites') as any
+                          )
+                        }
+                        style={[styles.primaryBtn, { backgroundColor: theme.primary }]}>
+                        <Text style={styles.primaryBtnText}>Consulter mes visites</Text>
+                      </Pressable>
+
+                      {existingVisit &&
+                        (existingVisit.status === 'pending' ||
+                          existingVisit.status === 'confirmed') && (
+                          <Pressable
+                            onPress={() => void handleCancelExistingVisit()}
+                            disabled={cancellingVisit}
+                            style={[
+                              styles.cancelVisitBtn,
+                              { opacity: cancellingVisit ? 0.5 : 1 },
+                            ]}>
+                            <Text style={styles.cancelVisitBtnText}>
+                              {cancellingVisit ? 'Annulation...' : 'Annuler ma demande de visite'}
+                            </Text>
+                          </Pressable>
+                        )}
+                    </View>
+                  </View>
+                ) : !isOwnProperty ? (
+                  <View style={[styles.actionsPanel, { backgroundColor: theme.navy }]}>
+                    <View style={styles.inlineIconRow}>
+                      <Sparkles size={13} color="#FDE68A" strokeWidth={2.2} />
+                      <Text style={styles.panelEyebrow}>VISITE ENCADRÉE E-MOBILIER</Text>
+                    </View>
+                    <Text style={styles.panelTitle}>Demander une visite physique</Text>
+                    <Text style={styles.panelDesc}>
+                      Choisissez la date et l'heure souhaitées. Un conseiller terrain E-Mobilier
+                      organise et encadre votre visite sur place.
+                    </Text>
+
+                    {/* Quick Date Presets */}
+                    <View style={styles.presetRow}>
+                      {[
+                        { label: 'Demain 10h', val: formatLocalFutureDate(1, 10) },
+                        { label: 'Demain 15h', val: formatLocalFutureDate(1, 15) },
+                        { label: 'J+2 10h', val: formatLocalFutureDate(2, 10) },
+                      ].map((preset) => {
+                        const active = pendingVisitDate === preset.val;
+                        return (
+                          <Pressable
+                            key={preset.label}
+                            onPress={() => {
+                              setPendingVisitDate(preset.val);
+                              setVisitDateError(null);
+                            }}
+                            style={[
+                              styles.presetPill,
+                              active && { backgroundColor: theme.primary, borderColor: theme.primary },
+                            ]}>
+                            <Text style={styles.presetPillText}>{preset.label}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.dateFieldLabel}>Date et heure souhaitées (AAAA-MM-JJ HH:mm)</Text>
+                      <View style={styles.dateInputRow}>
+                        <Calendar size={15} color="#CBD5E1" strokeWidth={2} />
+                        <TextInput
+                          style={styles.dateInput}
+                          value={pendingVisitDate}
+                          onChangeText={(txt) => {
+                            setPendingVisitDate(txt);
                             setVisitDateError(null);
                           }}
-                          style={[
-                            styles.presetPill,
-                            active && { backgroundColor: theme.primary, borderColor: theme.primary },
-                          ]}>
-                          <Text style={styles.presetPillText}>{preset.label}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.dateFieldLabel}>Date et heure souhaitées (AAAA-MM-JJ HH:mm)</Text>
-                    <View style={styles.dateInputRow}>
-                      <Calendar size={15} color="#CBD5E1" strokeWidth={2} />
-                      <TextInput
-                        style={styles.dateInput}
-                        value={pendingVisitDate}
-                        onChangeText={(txt) => {
-                          setPendingVisitDate(txt);
-                          setVisitDateError(null);
-                        }}
-                        placeholder="2026-12-01 10:00"
-                        placeholderTextColor="#94A3B8"
-                      />
+                          placeholder="2026-12-01 10:00"
+                          placeholderTextColor="#94A3B8"
+                        />
+                      </View>
+                      {visitDateError ? <Text style={styles.dateError}>{visitDateError}</Text> : null}
                     </View>
-                    {visitDateError ? <Text style={styles.dateError}>{visitDateError}</Text> : null}
-                  </View>
 
-                  {!effectivePaymentsEnabled && (
-                    <View
-                      style={{
-                        backgroundColor: 'rgba(245, 158, 11, 0.16)',
-                        borderColor: 'rgba(253, 230, 138, 0.45)',
-                        borderWidth: 1,
-                        borderRadius: 12,
-                        padding: 10,
-                      }}>
-                      <Text style={{ color: '#FDE68A', fontSize: 12, fontWeight: '700', lineHeight: 17 }}>
-                        {paymentsDisabledMessage} Vous pouvez planifier votre visite sans règlement en ligne.
+                    <Pressable
+                      onPress={() => void handleStartVisitCheckout()}
+                      disabled={submittingFreeVisit}
+                      style={[
+                        styles.goldActionBtn,
+                        {
+                          backgroundColor: '#F59E0B',
+                          opacity: submittingFreeVisit ? 0.5 : 1,
+                        },
+                      ]}>
+                      <Calendar size={16} color="#0F172A" strokeWidth={2.2} />
+                      <Text style={styles.goldActionText}>
+                        {submittingFreeVisit
+                          ? 'Enregistrement en cours...'
+                          : effectivePaymentsEnabled && visitFee !== undefined && visitFee > 0
+                          ? `Demander une visite (${visitFee} F CFA)`
+                          : 'Demander une visite physique'}
                       </Text>
-                    </View>
-                  )}
-
-                  <Pressable
-                    onPress={() => void handleStartVisitCheckout()}
-                    disabled={isOwnProperty || submittingFreeVisit}
-                    style={[
-                      styles.goldActionBtn,
-                      {
-                        backgroundColor: '#F59E0B',
-                        opacity: isOwnProperty || submittingFreeVisit ? 0.5 : 1,
-                      },
-                    ]}>
-                    <Calendar size={16} color="#0F172A" strokeWidth={2.2} />
-                    <Text style={styles.goldActionText}>
-                      {isOwnProperty
-                        ? 'Votre propre annonce'
-                        : submittingFreeVisit
-                        ? 'Enregistrement en cours...'
-                        : !effectivePaymentsEnabled
-                        ? 'Demander une visite (sans paiement)'
-                        : visitFee !== undefined && visitFee > 0
-                        ? `Demander une visite (${visitFee} F CFA)`
-                        : 'Demander une visite physique'}
-                    </Text>
-                  </Pressable>
-                </View>
+                    </Pressable>
+                  </View>
+                ) : null}
 
                 {/* Guarantees Card (Anti-contournement) */}
                 <View
@@ -1062,7 +981,31 @@ export default function PropertyDetailScreen() {
               payment_reference: internalReference,
             });
             if (!res.success) {
+              if (res.statusCode === 409 || res.code === 'VISIT_ALREADY_EXISTS') {
+                setVisitCheckoutOpen(false);
+                void loadDetail();
+              }
               throw new Error(res.message || "Impossible d'enregistrer la visite.");
+            }
+            const createdVisit = res.data?.visite;
+            if (createdVisit) {
+              setProperty((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      has_existing_visit: true,
+                      user_visit: {
+                        id: createdVisit.id,
+                        status: createdVisit.status,
+                        scheduled_date: createdVisit.scheduled_date,
+                        is_fee_paid: createdVisit.is_fee_paid,
+                        instructions_itineraire: createdVisit.instructions_itineraire,
+                        compte_rendu: createdVisit.compte_rendu,
+                        created_at: createdVisit.created_at,
+                      },
+                    }
+                  : prev
+              );
             }
             setVisitCheckoutOpen(false);
             showMessage(
@@ -1191,4 +1134,35 @@ const styles = StyleSheet.create({
   goldActionText: { color: '#0F172A', fontSize: 14, fontWeight: '900', textAlign: 'center', flexShrink: 1 },
   primaryBtn: { borderRadius: 14, minHeight: 48, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  existingVisitBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    padding: 12,
+    gap: 8,
+  },
+  existingVisitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  existingVisitRef: { color: '#FDE68A', fontSize: 12, fontWeight: '900', letterSpacing: 0.6 },
+  existingVisitMeta: { color: '#F8FAFC', fontSize: 13, fontWeight: '600', flex: 1 },
+  existingVisitNote: { color: '#CBD5E1', fontSize: 12, lineHeight: 18 },
+  existingVisitCancelledHint: { color: '#FCA5A5', fontSize: 12, fontWeight: '600', lineHeight: 17 },
+  cancelVisitBtn: {
+    borderRadius: 12,
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(252,165,165,0.45)',
+    backgroundColor: 'rgba(185,28,28,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelVisitBtnText: { color: '#FECACA', fontSize: 13, fontWeight: '800', textAlign: 'center' },
 });

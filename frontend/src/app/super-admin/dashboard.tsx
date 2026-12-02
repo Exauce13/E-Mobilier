@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { LogOut, ShieldAlert, ShieldCheck } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
@@ -29,6 +29,11 @@ import {
   SuperAdminPostsSection,
   SuperAdminSettingsSection,
 } from '@/components/super-admin/super-admin-sections';
+import {
+  SuperAdminInspectionModal,
+  SuperAdminNotificationBell,
+  type SupervisionInspectionTarget,
+} from '@/components/super-admin/super-admin-supervision-center';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useResponsive } from '@/hooks/use-responsive';
@@ -118,11 +123,37 @@ export default function SuperAdminDashboardScreen() {
 }
 
 function SuperAdminTechniqueDashboard() {
+  const params = useLocalSearchParams<{
+    section?: string;
+    inspectType?: string;
+    inspectId?: string;
+  }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { contentMaxWidth, horizontalPadding } = useResponsive();
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<TechTabKey>('metrics');
+  const [activeTab, setActiveTab] = useState<TechTabKey>(
+    params.section === 'moderation'
+      ? 'catalogue'
+      : params.section === 'visites'
+      ? 'visites'
+      : 'metrics'
+  );
+  const [focusVisiteId, setFocusVisiteId] = useState<number | null>(null);
+  const [postsRefreshKey, setPostsRefreshKey] = useState(0);
+  const [inspectTarget, setInspectTarget] = useState<SupervisionInspectionTarget | null>(() => {
+    const idNum = Number(params.inspectId);
+    if (
+      (params.inspectType === 'publication' ||
+        params.inspectType === 'visite' ||
+        params.inspectType === 'demande') &&
+      Number.isInteger(idNum) &&
+      idNum > 0
+    ) {
+      return { type: params.inspectType, id: idNum };
+    }
+    return null;
+  });
   const noopCharte = () => {};
 
   return (
@@ -144,6 +175,10 @@ function SuperAdminTechniqueDashboard() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <SuperAdminNotificationBell
+            darkVariant
+            onInspect={(target) => setInspectTarget(target)}
+          />
           <Pressable
             onPress={() => router.push('/my-properties' as any)}
             style={styles.headerActionBtn}>
@@ -190,10 +225,20 @@ function SuperAdminTechniqueDashboard() {
         {activeTab === 'metrics' && <MetricsSection onCharteRequired={noopCharte} />}
         {activeTab === 'publish' && <PublishPropertyForm mode="admin" bottomPadding={32} />}
         {activeTab === 'catalogue' && (
-          <SuperAdminPostsSection onOpenPublish={() => setActiveTab('publish')} />
+          <SuperAdminPostsSection
+            key={`tech-posts-${postsRefreshKey}`}
+            onOpenPublish={() => setActiveTab('publish')}
+            onInspectPublication={(id) => setInspectTarget({ type: 'publication', id })}
+          />
         )}
         {activeTab === 'moderation' && <ModerationSection onCharteRequired={noopCharte} />}
-        {activeTab === 'visites' && <VisitesOpsSection onCharteRequired={noopCharte} />}
+        {activeTab === 'visites' && (
+          <VisitesOpsSection
+            key={`tech-vis-${focusVisiteId ?? 'all'}`}
+            initialVisiteId={focusVisiteId}
+            onCharteRequired={noopCharte}
+          />
+        )}
         {activeTab === 'demandes' && <DemandesMatchingSection onCharteRequired={noopCharte} />}
         {activeTab === 'kyc' && <AgentsKycSection onCharteRequired={noopCharte} />}
         {activeTab === 'governance' && <GovernanceSection />}
@@ -205,6 +250,22 @@ function SuperAdminTechniqueDashboard() {
           </View>
         )}
       </ScrollView>
+
+      <SuperAdminInspectionModal
+        target={inspectTarget}
+        onClose={() => setInspectTarget(null)}
+        onJumpToSection={(section, entityId) => {
+          if (section === 'visites') {
+            setFocusVisiteId(entityId);
+            setActiveTab('visites');
+          } else if (section === 'demandes') {
+            setActiveTab('demandes');
+          } else {
+            setActiveTab('catalogue');
+          }
+        }}
+        onModerationChanged={() => setPostsRefreshKey((k) => k + 1)}
+      />
     </SafeAreaView>
   );
 }

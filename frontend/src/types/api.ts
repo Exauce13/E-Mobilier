@@ -73,6 +73,22 @@ export interface ZoneSummary {
   is_active?: boolean;
   users_count?: number;
   proprietes_count?: number;
+  chefs_de_zone_count?: number;
+}
+
+export interface ZoneChefItem {
+  id: number;
+  name: string;
+  prenom?: string | null;
+  nom_complet: string;
+  email: string;
+  telephone?: string | null;
+  photo_profil?: string | null;
+  photo_url?: string | null;
+  statut: string;
+  is_active: boolean;
+  zone_id: number;
+  zone_nom: string;
 }
 
 export interface PropertyUserSummary {
@@ -83,6 +99,16 @@ export interface PropertyUserSummary {
   telephone?: string | null;
   email?: string | null;
   is_verifed?: boolean;
+}
+
+export interface PropertyUserVisitSummary {
+  id: number;
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | string;
+  scheduled_date: string;
+  is_fee_paid?: boolean;
+  instructions_itineraire?: string | null;
+  compte_rendu?: string | null;
+  created_at?: string;
 }
 
 export interface BackendProperty {
@@ -115,6 +141,8 @@ export interface BackendProperty {
   payments_enabled?: boolean;
   unlock_fee?: number;
   visit_fee?: number;
+  has_existing_visit?: boolean;
+  user_visit?: PropertyUserVisitSummary | null;
   media?: PropertyMediaItem[];
   documents?: PropertyDocumentItem[];
   user?: PropertyUserSummary;
@@ -180,12 +208,175 @@ export interface VisiteBackendItem {
 export interface NotificationInterneItem {
   id: number;
   type: string;
+  category?: 'publications' | 'visites' | 'recherches' | 'autres' | string;
   titre: string;
   message: string;
   data?: Record<string, unknown>;
   lu: boolean;
   lu_a?: string | null;
   created_at: string;
+}
+
+export type SupervisionNotificationCategory = 'all' | 'publications' | 'visites' | 'recherches';
+
+export interface SupervisionNotificationsCounts {
+  total_unread: number;
+  publications_unread: number;
+  visites_unread: number;
+  recherches_unread: number;
+  total: number;
+}
+
+export interface SupervisionUserProfile {
+  id: number;
+  name: string;
+  prenom?: string | null;
+  nom_complet: string;
+  telephone?: string | null;
+  email?: string | null;
+  photo_profil?: string | null;
+  photo_url?: string | null;
+  roles: string[];
+  primary_role: string;
+  statut: string;
+  is_verifed: boolean;
+  zone?: { id: number; nom: string; code: string; commune: string } | null;
+  properties_count: number;
+  visits_count: number;
+  search_requests_count: number;
+  created_at?: string | null;
+}
+
+export interface SupervisionPublicationDetail {
+  reference: string;
+  publication: {
+    id: number;
+    type: string;
+    transaction_type: string;
+    prix: number | string;
+    is_negotiable: boolean;
+    avance_mois?: number | null;
+    rental_period?: string | null;
+    rental_duration_min?: number | null;
+    rental_conditions?: string | null;
+    parcelle_usage?: string | null;
+    surface?: number | string | null;
+    nombres_chambres?: number | null;
+    commune: string;
+    arrondissement?: string | null;
+    quartier?: string | null;
+    location_details?: string | null;
+    accessibilite?: string | null;
+    eau_courant?: string | null;
+    description?: string | null;
+    status: string;
+    motif_rejet?: string | null;
+    author_role?: string | null;
+    zone?: { id: number; nom: string; code: string; commune: string } | null;
+    media: { id: number; media_type: string; media_url: string; resolved_url?: string | null }[];
+    documents: PropertyDocumentItem[];
+    published_at?: string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+  };
+  author: SupervisionUserProfile | null;
+  history: DossierAuditLogEntry[];
+}
+
+export interface SupervisionVisiteDetail {
+  reference: string;
+  visite: {
+    id: number;
+    scheduled_date?: string | null;
+    status: string;
+    is_fee_paid: boolean;
+    instructions_itineraire?: string | null;
+    compte_rendu?: string | null;
+    issue_cloture?: string | null;
+    is_escalade_haute: boolean;
+    offre_montant?: number | null;
+    zone?: { id: number; nom: string; code: string; commune: string } | null;
+    chef_de_zone?: {
+      id: number;
+      nom_complet: string;
+      email: string;
+      telephone?: string | null;
+      statut?: string;
+    } | null;
+    agent_assigne?: {
+      id: number;
+      nom_complet: string;
+      email: string;
+      telephone?: string | null;
+    } | null;
+    assigned_by?: { id: number; nom_complet: string } | null;
+    assigned_at?: string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+  };
+  property: {
+    id: number;
+    reference: string;
+    type: string;
+    transaction_type: string;
+    prix: number | string;
+    surface?: number | string | null;
+    nombres_chambres?: number | null;
+    commune: string;
+    arrondissement?: string | null;
+    quartier?: string | null;
+    location_details?: string | null;
+    description?: string | null;
+    status: string;
+    media: { id: number; media_type: string; media_url: string; resolved_url?: string | null }[];
+  } | null;
+  requester: SupervisionUserProfile | null;
+  requester_visits_history: {
+    id: number;
+    reference: string;
+    property_id: number;
+    property_summary: string;
+    scheduled_date?: string | null;
+    status: string;
+    created_at?: string | null;
+  }[];
+  history: DossierAuditLogEntry[];
+}
+
+export interface SupervisionDemandeDetail {
+  reference: string;
+  demande: {
+    id: number;
+    property_type: string;
+    transaction_type: string;
+    target_commune: string;
+    target_arrondissement?: string | null;
+    target_quartier?: string | null;
+    budget_max: number | string;
+    criteria_details?: string | null;
+    status: string;
+    workflow_status: string;
+    is_paid: boolean;
+    zone?: { id: number; nom: string; code: string; commune: string } | null;
+    gestionnaire?: { id: number; nom_complet: string; email: string } | null;
+    prise_en_charge_at?: string | null;
+    expires_at?: string | null;
+    motif_cloture?: string | null;
+    motif_cloture_details?: string | null;
+    biens_associes: {
+      id: number;
+      type: string;
+      transaction_type: string;
+      commune: string;
+      quartier?: string | null;
+      prix: number | string;
+      status: string;
+    }[];
+    created_at?: string | null;
+    updated_at?: string | null;
+  };
+  requester: SupervisionUserProfile | null;
+  history: DossierAuditLogEntry[];
 }
 
 export interface LegalDocumentItem {
@@ -373,6 +564,20 @@ export interface AdminVisiteItem {
     status: string;
     photo_url?: string | null;
   } | null;
+  chef_zone_id?: number | null;
+  chef_de_zone?: {
+    id: number;
+    nom_complet: string;
+    email: string;
+    statut?: string;
+    zone_id?: number | null;
+  } | null;
+  assigned_by_id?: number | null;
+  assigned_by?: {
+    id: number;
+    nom_complet: string;
+  } | null;
+  assigned_at?: string | null;
   target_agent_id?: number | null;
   agent_assigne?: {
     id: number;
@@ -797,10 +1002,16 @@ export interface PublicUploadLimits {
   max_photo_bytes: number;
   max_video_bytes: number;
   max_document_bytes: number;
+  app_max_photo_bytes?: number;
+  app_max_video_bytes?: number;
   php_upload_max_filesize: string;
   php_post_max_size: string;
   php_upload_max_bytes: number;
   php_post_max_bytes: number;
+  php_max_file_uploads?: number;
+  php_max_execution_time?: number;
+  php_max_input_time?: number;
+  php_memory_limit?: string;
 }
 
 export interface PublicPlatformConfig {

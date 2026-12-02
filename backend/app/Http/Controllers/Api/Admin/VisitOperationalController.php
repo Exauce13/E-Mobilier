@@ -19,7 +19,7 @@ class VisitOperationalController extends Controller
     public function planifier(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
-        $visite = Visite_client::with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone'])->findOrFail($id);
+        $visite = Visite_client::with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])->findOrFail($id);
 
         if (! $this->canAccessVisite($user, $visite)) {
             return response()->json(['success' => false, 'message' => 'Accès interdit : visite hors de votre zone.'], 403);
@@ -69,7 +69,7 @@ class VisitOperationalController extends Controller
             );
         }
 
-        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone']);
+        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone']);
 
         return response()->json([
             'success' => true,
@@ -114,7 +114,7 @@ class VisitOperationalController extends Controller
             'agent_id' => $user->id,
         ]);
 
-        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone']);
+        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone']);
 
         return response()->json([
             'success' => true,
@@ -177,7 +177,7 @@ class VisitOperationalController extends Controller
             'motif' => $validated['motif'] ?? null,
         ]);
 
-        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone']);
+        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone']);
 
         return response()->json([
             'success' => true,
@@ -238,7 +238,7 @@ class VisitOperationalController extends Controller
             'offre_montant' => $validated['offre_montant'] ?? null,
         ]);
 
-        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'zone']);
+        $fresh = $visite->fresh(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone']);
 
         return response()->json([
             'success' => true,
@@ -249,18 +249,6 @@ class VisitOperationalController extends Controller
 
     protected function canAccessVisite(User $user, Visite_client $visite): bool
     {
-        if (! $user->isResponsableZone() || $user->isSuperAdminPrincipal() || $user->isSuperAdminTechnique()) {
-            return true;
-        }
-
-        $userZoneId = $user->zone_id;
-        $propZoneId = $visite->propriete?->zone_id;
-        $visiteZoneId = $visite->zone_id;
-        $isAssigned = (int) $visite->target_agent_id === (int) $user->id;
-        $commune = $user->zone?->commune;
-        $isSameCommune = $commune && $visite->propriete?->commune
-            && str_contains(mb_strtolower($visite->propriete->commune), mb_strtolower($commune));
-
-        return $visiteZoneId === $userZoneId || $propZoneId === $userZoneId || $isAssigned || $isSameCommune;
+        return $visite->isAccessibleByAdminUser($user);
     }
 }

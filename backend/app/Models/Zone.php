@@ -36,6 +36,23 @@ class Zone extends Model
     }
 
     /**
+     * Chefs de zone (Responsables de zone) effectivement rattachés à cette zone.
+     */
+    public function chefsDeZone(): HasMany
+    {
+        return $this->hasMany(User::class, 'zone_id')
+            ->whereHas('roles', fn ($q) => $q->where('name', 'Responsable de zone'));
+    }
+
+    /**
+     * Demandes de visites rattachées à cette zone.
+     */
+    public function visites(): HasMany
+    {
+        return $this->hasMany(Visite_client::class, 'zone_id');
+    }
+
+    /**
      * Propriétés situées dans cette zone.
      */
     public function proprietes(): HasMany

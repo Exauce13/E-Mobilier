@@ -2,13 +2,18 @@
 
 namespace App\Providers;
 
+use App\Events\PhysicalVisitRequestedForSupervision;
+use App\Events\PropertySubmittedForSupervision;
+use App\Events\SearchRequestSubmittedForSupervision;
 use App\Http\Controllers\Api\InscriptionController;
+use App\Listeners\NotifySuperAdminsOfPlatformActivity;
 use App\Logging\FinancialLogScrubber;
 use App\Models\Proprietes;
 use App\Policies\ProprietePolicy;
 use App\Services\AuditService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,6 +35,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(Proprietes::class, ProprietePolicy::class);
+
+        // Notifications automatiques de supervision globale vers les Super Administrateurs
+        Event::listen(PropertySubmittedForSupervision::class, [NotifySuperAdminsOfPlatformActivity::class, 'handlePublication']);
+        Event::listen(PhysicalVisitRequestedForSupervision::class, [NotifySuperAdminsOfPlatformActivity::class, 'handleVisit']);
+        Event::listen(SearchRequestSubmittedForSupervision::class, [NotifySuperAdminsOfPlatformActivity::class, 'handleSearchRequest']);
 
         // Filet anti-flood HTTP pour la connexion des utilisateurs classiques (/api/login, /api/authentification)
         // Le blocage strict des échecs (5 échecs max, remis à zéro après succès) est géré dans InscriptionController.

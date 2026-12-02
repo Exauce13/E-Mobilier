@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers\Api\Client;
 
+use App\Events\PhysicalVisitRequestedForSupervision;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VisiteRequest;
 use App\Models\Paiement;
 use App\Models\Proprietes;
+use App\Models\User;
 use App\Models\Visite_client;
 use App\Services\KkiapayService;
 use App\Services\PlatformSettingsService;
 use App\Services\PushNotificationService;
 use Exception;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +67,13 @@ class VisitController extends Controller
             ], 422);
         }
 
+        // Règle d'unicité stricte : une seule demande de visite par utilisateur et par bien,
+        // quel que soit le statut (pending, confirmed, completed ou cancelled).
+        $existingVisit = Visite_client::findForUserAndProperty((int) $user->id, (int) $propriete->id);
+        if ($existingVisit) {
+            return $this->duplicateVisitResponse($existingVisit);
+        }
+
         $paymentsEnabled = (bool) config('payments.enabled', false);
 
         // Frais obligatoires de visite physique (centralisés en BDD) uniquement lorsque les paiements sont actifs
@@ -113,6 +124,17 @@ class VisitController extends Controller
 
         try {
             $result = DB::transaction(function () use ($user, $propriete, $request, $fraisVisite, $candidatePayment, $paymentsEnabled) {
+                // Sérialisation pessimiste des requêtes simultanées du même utilisateur
+                // (évite les conditions de concurrence et les deadlocks de gap-lock sur un doublon inexistant).
+                DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
+
+                $existingInTx = Visite_client::findForUserAndProperty((int) $user->id, (int) $propriete->id);
+                if ($existingInTx) {
+                    return [
+                        'duplicate_visit' => $existingInTx,
+                    ];
+                }
+
                 $lockedPayment = null;
 
                 if ($paymentsEnabled) {
@@ -174,6 +196,10 @@ class VisitController extends Controller
                 ];
             });
 
+            if (! empty($result['duplicate_visit'])) {
+                return $this->duplicateVisitResponse($result['duplicate_visit']);
+            }
+
             if (! empty($result['error'])) {
                 return response()->json([
                     'success' => false,
@@ -188,6 +214,9 @@ class VisitController extends Controller
             // (Le client propriétaire n'est pas notifié si c'est son bien)
             $this->pushNotificationService->notifyPhysicalVisitRequested($visite, $propriete, $user);
 
+            // 4. Notification automatique de supervision à tous les Super Administrateurs (après enregistrement réussi)
+            PhysicalVisitRequestedForSupervision::dispatch($visite);
+
             $successMsg = $paymentsEnabled
                 ? "Votre demande de visite a été enregistrée avec succès suite à la confirmation de vos frais de visite ({$fraisVisite} FCFA)."
                 : 'Votre demande de visite a été enregistrée avec succès (les paiements étant temporairement désactivés, aucun frais n\'a été débité).';
@@ -201,6 +230,26 @@ class VisitController extends Controller
                     'paiement' => $paiement,
                 ],
             ], 201);
+        } catch (UniqueConstraintViolationException $e) {
+            $existing = Visite_client::findForUserAndProperty((int) $user->id, (int) $propriete->id);
+
+            return $this->duplicateVisitResponse($existing);
+        } catch (QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e)) {
+                $existing = Visite_client::findForUserAndProperty((int) $user->id, (int) $propriete->id);
+
+                return $this->duplicateVisitResponse($existing);
+            }
+
+            Log::error('Erreur SQL lors de l\'enregistrement de la visite : ' . $e->getMessage(), [
+                'user_id' => $user->id,
+                'property_id' => $propriete->id,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Une erreur est survenue lors de l\'enregistrement de votre demande de visite.',
+            ], 500);
         } catch (Exception $e) {
             Log::error('Erreur lors de l\'enregistrement de la visite : ' . $e->getMessage(), [
                 'user_id' => $user->id,
@@ -211,7 +260,6 @@ class VisitController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de l\'enregistrement de votre demande de visite.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -425,9 +473,45 @@ class VisitController extends Controller
     }
 
     /**
+     * Réponse normalisée (409 Conflict) lorsqu'une demande de visite existe déjà pour le couple (utilisateur, bien).
+     */
+    protected function duplicateVisitResponse(?Visite_client $existingVisit = null): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'code' => 'VISIT_ALREADY_EXISTS',
+            'message' => Visite_client::DUPLICATE_VISIT_MESSAGE,
+            'data' => [
+                'existing_visit' => $existingVisit ? [
+                    'id' => $existingVisit->id,
+                    'client_id' => $existingVisit->client_id,
+                    'property_id' => $existingVisit->property_id,
+                    'scheduled_date' => $existingVisit->scheduled_date,
+                    'status' => $existingVisit->status,
+                    'is_fee_paid' => (bool) $existingVisit->is_fee_paid,
+                    'created_at' => $existingVisit->created_at,
+                ] : null,
+            ],
+        ], 409);
+    }
+
+    /**
+     * Détecte si une QueryException correspond à une violation de contrainte d'unicité (MySQL 1062 / SQLite 19 / PostgreSQL 23505).
+     */
+    protected function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return in_array($sqlState, ['23000', '23505'], true)
+            || in_array($driverCode, [1062, 19], true)
+            || str_contains(strtolower($e->getMessage()), 'visite_clients_client_property_unique');
+    }
+
+    /**
      * Formate les données de visite en fonction du rôle pour préserver le monopole d'E-Mobilier.
      */
-    protected function formatVisiteForUser(Visite_client $visite, $user, bool $isAdmin, bool $isAgent): array
+    protected function formatVisiteForUser(Visite_client $visite, User $user, bool $isAdmin, bool $isAgent): array
     {
         $data = $visite->toArray();
 

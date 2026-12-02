@@ -48,7 +48,7 @@
         ],
         "serve": [
             "Composer\\Config::disableProcessTimeout",
-            "@php -d upload_max_filesize=64M -d post_max_size=64M -d max_file_uploads=30 artisan serve"
+            "@php -d upload_max_filesize=64M -d post_max_size=256M -d max_file_uploads=30 -d max_execution_time=300 -d max_input_time=300 -d memory_limit=512M artisan serve --host=0.0.0.0 --port=8000"
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",

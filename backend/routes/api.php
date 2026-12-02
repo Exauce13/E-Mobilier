@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Admin\PlatformSettingController;
 use App\Http\Controllers\Api\Admin\SearchRequestMatchingController;
 use App\Http\Controllers\Api\Admin\SecurityAlertController;
 use App\Http\Controllers\Api\Admin\SuperAdminDashboardController;
+use App\Http\Controllers\Api\Admin\SuperAdminSupervisionController;
 use App\Http\Controllers\Api\Admin\SystemHealthController;
 use App\Http\Controllers\Api\Admin\VisitOperationalController;
 use App\Http\Controllers\Api\Admin\VisiteAdminController;
@@ -301,6 +302,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // Consultation des zones géographiques (Accessible à tous les profils administrateurs)
     Route::middleware('role:Super Admin Principal|Super Admin Technique|Secrétaire|Responsable de zone|Admin')->group(function () {
         Route::get('/admin/zones', [ZoneController::class, 'index']);
+        Route::get('/admin/zones/{id}/chefs-de-zone', [ZoneController::class, 'chefsDeZone']);
     });
 
     // Signature obligatoire de la Charte de Non-Contournement (Secrétaire, Responsable de zone)
@@ -310,6 +312,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     // Administration Globale & Système (Super Administrateurs : Principal et Technique)
     Route::middleware('super_admin')->group(function () {
+        // Centre de supervision globale Super Admin (publications, visites, recherches & notifications catégorisées)
+        Route::get('/super-admin/supervision/notifications', [SuperAdminSupervisionController::class, 'notifications']);
+        Route::get('/super-admin/supervision/publications/{id}', [SuperAdminSupervisionController::class, 'showPublication']);
+        Route::get('/super-admin/supervision/visites/{id}', [SuperAdminSupervisionController::class, 'showVisite']);
+        Route::get('/super-admin/supervision/demandes/{id}', [SuperAdminSupervisionController::class, 'showDemande']);
+
         // Gestion des zones géographiques
         Route::post('/admin/zones', [ZoneController::class, 'store']);
         Route::patch('/admin/zones/{id}', [ZoneController::class, 'update']);

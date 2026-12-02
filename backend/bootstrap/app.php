@@ -81,4 +81,79 @@ return Application::configure(basePath: dirname(__DIR__))
                 'message' => $message,
             ], 403);
         });
+
+        $exceptions->render(function (\Illuminate\Database\QueryException|\PDOException $e, Request $request) {
+            if (! ($request->is('api/*') || $request->expectsJson())) {
+                return null;
+            }
+
+            \Illuminate\Support\Facades\Log::error('[API_DB_ERROR] ' . $e->getMessage(), [
+                'exception' => $e::class,
+                'code' => $e->getCode(),
+                'method' => $request->method(),
+                'path' => $request->path(),
+            ]);
+
+            $raw = strtolower((string) $e->getMessage());
+            $sqlState = (string) $e->getCode();
+            $isConnectionFailure = in_array($sqlState, ['2002', '2006', '1045', '08001', '08006'], true)
+                || str_contains($raw, 'connection refused')
+                || str_contains($raw, 'no such file or directory')
+                || str_contains($raw, 'server has gone away')
+                || str_contains($raw, 'access denied for user')
+                || str_contains($raw, 'unknown database')
+                || str_contains($raw, 'could not find driver');
+
+            return response()->json([
+                'success' => false,
+                'code' => $isConnectionFailure ? 'SERVICE_UNAVAILABLE' : 'INTERNAL_SERVER_ERROR',
+                'message' => $isConnectionFailure
+                    ? 'Le service est momentanément indisponible. Veuillez réessayer dans quelques instants.'
+                    : 'Une erreur interne est survenue. Veuillez réessayer dans quelques instants.',
+            ], $isConnectionFailure ? 503 : 500);
+        });
+
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, Request $request) {
+            if (! ($request->is('api/*') || $request->expectsJson())) {
+                return null;
+            }
+
+            if ($e->getPrevious() instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'NOT_FOUND',
+                    'message' => 'Ressource introuvable.',
+                ], 404);
+            }
+
+            return null;
+        });
+
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if (! ($request->is('api/*') || $request->expectsJson())) {
+                return null;
+            }
+
+            if (
+                $e instanceof \Illuminate\Validation\ValidationException
+                || $e instanceof \Illuminate\Auth\AuthenticationException
+                || $e instanceof \Illuminate\Auth\Access\AuthorizationException
+                || $e instanceof \Illuminate\Session\TokenMismatchException
+                || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+            ) {
+                return null;
+            }
+
+            \Illuminate\Support\Facades\Log::error('[API_UNHANDLED_ERROR] ' . $e->getMessage(), [
+                'exception' => $e::class,
+                'method' => $request->method(),
+                'path' => $request->path(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'code' => 'INTERNAL_SERVER_ERROR',
+                'message' => 'Une erreur interne est survenue. Veuillez réessayer dans quelques instants.',
+            ], 500);
+        });
     })->create();

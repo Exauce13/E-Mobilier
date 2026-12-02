@@ -37,15 +37,11 @@ class DemasquageController extends Controller
         if ($validated['type_dossier'] === 'visite') {
             $dossier = Visite_client::with(['propriete', 'client'])->findOrFail($validated['dossier_id']);
             // Contrôle d'affectation pour Resp. Zone
-            if ($user->isResponsableZone()) {
-                $userZoneId = $user->zone_id;
-                $visiteZoneId = $dossier->zone_id ?? $dossier->propriete?->zone_id;
-                if ($visiteZoneId !== $userZoneId && $dossier->target_agent_id !== $user->id) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Action refusée : Vous ne pouvez pas demander le démasquage d\'un dossier hors de votre zone.',
-                    ], 403);
-                }
+            if ($user->isResponsableZone() && ! $dossier->isAccessibleByAdminUser($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Action refusée : Vous ne pouvez pas demander le démasquage d\'un dossier hors de votre affectation.',
+                ], 403);
             }
         } else {
             $dossier = Demande_client::with('client')->findOrFail($validated['dossier_id']);
@@ -307,14 +303,10 @@ class DemasquageController extends Controller
         if ($type === 'visite') {
             $dossier = Visite_client::with(['client', 'propriete'])->findOrFail($id);
             if ($user->isResponsableZone() && ! $user->isSuperAdminPrincipal() && ! $user->isSuperAdminTechnique()) {
-                $visiteZoneId = $dossier->zone_id ?? $dossier->propriete?->zone_id;
-                $commune = $user->zone?->commune;
-                $isSameCommune = $commune && $dossier->propriete?->commune
-                    && str_contains(mb_strtolower($dossier->propriete->commune), mb_strtolower($commune));
-                if ($visiteZoneId !== $user->zone_id && $dossier->target_agent_id !== $user->id && ! $isSameCommune) {
+                if (! $dossier->isAccessibleByAdminUser($user)) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Accès refusé (Anti-IDOR) : Cette visite relève d\'une zone en dehors de votre affectation.',
+                        'message' => 'Accès refusé (Anti-IDOR) : Cette visite relève d\'une zone ou d\'une affectation en dehors de vos droits.',
                     ], 403);
                 }
             }

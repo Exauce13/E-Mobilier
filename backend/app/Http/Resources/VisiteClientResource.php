@@ -101,6 +101,20 @@ class VisiteClientResource extends JsonResource
                 'status' => $prop->status,
                 'photo_url' => $firstImage?->media_url,
             ] : null,
+            'chef_zone_id' => $this->chef_zone_id,
+            'chef_de_zone' => $this->chefDeZone ? [
+                'id' => $this->chefDeZone->id,
+                'nom_complet' => $this->chefDeZone->full_name ?: $this->chefDeZone->email,
+                'email' => $this->chefDeZone->email,
+                'statut' => $this->chefDeZone->statut,
+                'zone_id' => $this->chefDeZone->zone_id,
+            ] : null,
+            'assigned_by_id' => $this->assigned_by_id,
+            'assigned_by' => $this->assignedBy ? [
+                'id' => $this->assignedBy->id,
+                'nom_complet' => $this->assignedBy->full_name ?: $this->assignedBy->email,
+            ] : null,
+            'assigned_at' => $this->assigned_at?->toIso8601String(),
             'target_agent_id' => $this->target_agent_id,
             'agent_assigne' => $this->agentAssigne ? [
                 'id' => $this->agentAssigne->id,

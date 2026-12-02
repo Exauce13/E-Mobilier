@@ -315,8 +315,20 @@ export function ModerationSection({ onCharteRequired }: { onCharteRequired: Char
   );
 }
 
-export function VisitesOpsSection({ onCharteRequired }: { onCharteRequired: CharteErrorHandler }) {
-  return <VisitesDemandesWorkspace initialTab="visites" onCharteRequired={onCharteRequired} />;
+export function VisitesOpsSection({
+  onCharteRequired,
+  initialVisiteId = null,
+}: {
+  onCharteRequired: CharteErrorHandler;
+  initialVisiteId?: number | null;
+}) {
+  return (
+    <VisitesDemandesWorkspace
+      initialTab="visites"
+      initialVisiteId={initialVisiteId}
+      onCharteRequired={onCharteRequired}
+    />
+  );
 }
 
 export function DemandesMatchingSection({ onCharteRequired }: { onCharteRequired: CharteErrorHandler }) {

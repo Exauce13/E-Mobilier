@@ -43,6 +43,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PropertyDocumentsManagerModal } from '@/components/property/property-documents-manager-modal';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -67,6 +68,7 @@ import {
   isValidPersonName,
   isValidPhone,
   isValidQuartier,
+  isValidRentalAvanceMonths,
 } from '@/utils/validation';
 
 export type ClientWorkspaceSection = 'annonces' | 'recherches' | 'visites' | 'profil';
@@ -147,6 +149,9 @@ export function ClientWorkspace({
   const [propStatusFilter, setPropStatusFilter] = useState<string>('tous');
   const [propSearch, setPropSearch] = useState('');
   const [debouncedPropSearch, setDebouncedPropSearch] = useState('');
+
+  // Modal de gestion documentaire (espace propriétaire uniquement)
+  const [docsManagerProp, setDocsManagerProp] = useState<BackendProperty | null>(null);
 
   // Modal d'édition d'une annonce
   const [editingProp, setEditingProp] = useState<BackendProperty | null>(null);
@@ -311,10 +316,18 @@ export function ClientWorkspace({
           targetPage
         );
         if (res.success && res.data) {
-          setMyVisits(res.data.data || []);
+          const rawVisits = res.data.data || [];
+          const seenKeys = new Set<string>();
+          const uniqueVisits = rawVisits.filter((visit) => {
+            const key = `${visit.client_id}-${visit.property_id}`;
+            if (seenKeys.has(key)) return false;
+            seenKeys.add(key);
+            return true;
+          });
+          setMyVisits(uniqueVisits);
           setVisitsPage(res.data.current_page || targetPage);
           setVisitsLastPage(res.data.last_page || 1);
-          setVisitsTotal(res.data.total ?? (res.data.data?.length || 0));
+          setVisitsTotal(res.data.total ?? uniqueVisits.length);
         } else {
           setVisitsError(res.message || 'Impossible de charger vos visites physiques.');
         }
@@ -351,7 +364,7 @@ export function ClientWorkspace({
   const handleCancelVisit = async (visitId: number) => {
     const ok = await confirmDialog(
       'Annuler cette visite ?',
-      'Cette action marquera votre demande de visite comme annulée.',
+      'Cette action marquera votre demande de visite comme annulée. Elle restera dans votre historique et vous ne pourrez pas effectuer une deuxième demande pour ce bien.',
       'Oui, annuler',
       'Non'
     );
@@ -408,8 +421,8 @@ export function ClientWorkspace({
       return;
     }
     if (editTransactionType === 'location') {
-      if (editAvanceMois.trim() && !isPositiveIntegerDigits(editAvanceMois, true)) {
-        setEditPropError("L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).");
+      if (editAvanceMois.trim() && !isValidRentalAvanceMonths(editAvanceMois)) {
+        setEditPropError("L'avance locative doit être un nombre entier compris entre 1 et 12 mois.");
         return;
       }
       if (editRentalDurationMin.trim() && !isPositiveIntegerDigits(editRentalDurationMin, false)) {
@@ -444,7 +457,7 @@ export function ClientWorkspace({
       ...(editEau.trim() ? { eau_courant: editEau.trim() } : {}),
       ...(editTransactionType === 'location'
         ? {
-            avance_mois: Number(editAvanceMois) || 0,
+            ...(editAvanceMois.trim() ? { avance_mois: Number(editAvanceMois.trim()) } : {}),
             rental_period: editRentalPeriod,
             rental_duration_min: editRentalDurationMin.trim() ? Number(editRentalDurationMin) : null,
             rental_conditions: editRentalConditions.trim() || null,
@@ -1072,7 +1085,7 @@ export function ClientWorkspace({
                               <Text style={{ color: theme.text, fontWeight: '700', fontSize: 12 }}>Voir</Text>
                             </Pressable>
                             <Pressable
-                              onPress={() => router.push(`/property/${prop.id}?section=documents` as any)}
+                              onPress={() => setDocsManagerProp(prop)}
                               style={[styles.smallBtn, { backgroundColor: '#FEF3C7' }]}>
                               <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 12 }}>
                                 Documents ({prop.documents?.length ?? 0})
@@ -2033,6 +2046,19 @@ export function ClientWorkspace({
           </View>
         </View>
       </Modal>
+
+      <PropertyDocumentsManagerModal
+        property={docsManagerProp}
+        onClose={() => setDocsManagerProp(null)}
+        onDocumentsUpdated={(propertyId, nextDocs) => {
+          setMyProps((prev) =>
+            prev.map((item) => (item.id === propertyId ? { ...item, documents: nextDocs } : item))
+          );
+          setDocsManagerProp((prev) =>
+            prev && prev.id === propertyId ? { ...prev, documents: nextDocs } : prev
+          );
+        }}
+      />
 
       {/* =================================================================== */}
       {/* MODAL : CRÉER / MODIFIER UNE DEMANDE DE RECHERCHE (Commune libre)   */}

@@ -49,6 +49,7 @@ import {
 import {
   isPositiveIntegerDigits,
   isValidQuartier,
+  isValidRentalAvanceMonths,
   sanitizeDigitsOnly,
 } from '@/utils/validation';
 
@@ -67,9 +68,9 @@ const PARCELLE_USAGE_OPTIONS = [
   'Polyvalent',
 ];
 
-const MAX_PHOTO_SIZE_BYTES = 12 * 1024 * 1024; // 12 Mo
-const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo
-const MAX_DOC_SIZE_BYTES = 12 * 1024 * 1024; // 12 Mo
+const MAX_PHOTO_SIZE_BYTES = 20 * 1024 * 1024; // 20 Mo par photo
+const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo par vidéo
+const MAX_DOC_SIZE_BYTES = 12 * 1024 * 1024; // 12 Mo par document
 const MAX_PHOTOS_COUNT = 15;
 const MAX_VIDEOS_COUNT = 5;
 const MAX_DOCS_COUNT = 10;
@@ -509,10 +510,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     }
     if (transactionType === 'location') {
       if (propertyType !== 'parcelle' && !avanceMois.trim()) {
-        next.avanceMois = "Le nombre de mois d'avance est obligatoire pour une location.";
-      } else if (avanceMois.trim() && !isPositiveIntegerDigits(avanceMois, true)) {
+        next.avanceMois = "Le nombre de mois d'avance est obligatoire pour une location (1 à 12 mois).";
+      } else if (avanceMois.trim() && !isValidRentalAvanceMonths(avanceMois)) {
         next.avanceMois =
-          "L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).";
+          "L'avance demandée doit être un nombre entier compris entre 1 et 12 mois.";
       }
       if (rentalDurationMin.trim() && !isPositiveIntegerDigits(rentalDurationMin, false)) {
         next.rentalDurationMin =
@@ -557,11 +558,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         'nombres_chambres',
         propertyType === 'parcelle' ? '0' : String(Number(chambres) || 0)
       );
-      formData.append(
-        'avance_mois',
-        transactionType === 'location' ? (avanceMois.trim() || '0') : '0'
-      );
       if (transactionType === 'location') {
+        if (avanceMois.trim()) {
+          formData.append('avance_mois', avanceMois.trim());
+        }
         formData.append('rental_period', rentalPeriod);
         if (rentalDurationMin.trim()) {
           formData.append('rental_duration_min', rentalDurationMin.trim());
@@ -569,6 +569,8 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         if (rentalConditions.trim()) {
           formData.append('rental_conditions', rentalConditions.trim());
         }
+      } else {
+        formData.append('avance_mois', '0');
       }
       if (propertyType === 'parcelle' && parcelleUsage.trim()) {
         formData.append('parcelle_usage', parcelleUsage.trim());
@@ -1218,36 +1220,128 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               {transactionType === 'location' && (
                 <View style={styles.fieldGroup}>
                   <Text style={[styles.label, { color: theme.text }]}>
-                    {propertyType === 'parcelle' ? 'Avance (mois, optionnel)' : 'Avance (mois) *'}
+                    {propertyType === 'parcelle'
+                      ? 'Avance demandée (1 à 12 mois, optionnel)'
+                      : 'Avance demandée (1 à 12 mois) *'}
                   </Text>
-                  <TextInput
+                  <View
                     style={[
-                      styles.input,
+                      styles.avanceInputRow,
                       {
-                        color: theme.text,
                         backgroundColor: theme.backgroundElement,
                         borderColor: errors.avanceMois ? '#DC2626' : theme.cardBorder,
                       },
-                    ]}
-                    placeholder={propertyType === 'parcelle' ? 'Ex: 0 ou 3' : 'Ex: 3'}
-                    placeholderTextColor={theme.textSecondary}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    value={avanceMois}
-                    onChangeText={(v) => {
-                      const cleaned = sanitizeDigitsOnly(v);
-                      setAvanceMois(cleaned);
-                      if (v !== cleaned) {
-                        setErrors((p) => ({
-                          ...p,
-                          avanceMois:
-                            "L'avance accepte uniquement des chiffres entiers positifs (0 à 9).",
-                        }));
-                      } else if (errors.avanceMois) {
-                        setErrors((p) => ({ ...p, avanceMois: undefined }));
-                      }
-                    }}
-                  />
+                    ]}>
+                    {Platform.OS === 'web' ? (
+                      <input
+                        type="number"
+                        min={1}
+                        max={12}
+                        step={1}
+                        inputMode="numeric"
+                        placeholder="Ex: 3"
+                        value={avanceMois}
+                        onChange={(e: any) => {
+                          const raw = String(e?.target?.value ?? '');
+                          const cleaned = sanitizeDigitsOnly(raw);
+                          if (raw !== cleaned) {
+                            setErrors((p) => ({
+                              ...p,
+                              avanceMois:
+                                "L'avance doit être un nombre entier entre 1 et 12 mois (aucune lettre ni décimale).",
+                            }));
+                            return;
+                          }
+                          if (!cleaned) {
+                            setAvanceMois('');
+                            setErrors((p) => ({ ...p, avanceMois: undefined }));
+                            return;
+                          }
+                          const num = Number(cleaned);
+                          if (num < 1 || num > 12) {
+                            setErrors((p) => ({
+                              ...p,
+                              avanceMois:
+                                "L'avance locative doit être comprise entre 1 et 12 mois maximum.",
+                            }));
+                            return;
+                          }
+                          setAvanceMois(String(num));
+                          if (errors.avanceMois) {
+                            setErrors((p) => ({ ...p, avanceMois: undefined }));
+                          }
+                        }}
+                        style={{
+                          flex: 1,
+                          border: 'none',
+                          outline: 'none',
+                          backgroundColor: 'transparent',
+                          color: theme.text,
+                          fontSize: 15,
+                          fontWeight: 700,
+                          paddingTop: 10,
+                          paddingBottom: 10,
+                          paddingLeft: 12,
+                          paddingRight: 8,
+                          width: '100%',
+                        }}
+                      />
+                    ) : (
+                      <TextInput
+                        style={[styles.avanceTextInput, { color: theme.text }]}
+                        placeholder="Ex: 3"
+                        placeholderTextColor={theme.textSecondary}
+                        keyboardType="number-pad"
+                        inputMode="numeric"
+                        maxLength={2}
+                        value={avanceMois}
+                        onChangeText={(v) => {
+                          const cleaned = sanitizeDigitsOnly(v);
+                          if (v !== cleaned) {
+                            setErrors((p) => ({
+                              ...p,
+                              avanceMois:
+                                "L'avance doit être un nombre entier entre 1 et 12 mois.",
+                            }));
+                            return;
+                          }
+                          if (!cleaned) {
+                            setAvanceMois('');
+                            setErrors((p) => ({ ...p, avanceMois: undefined }));
+                            return;
+                          }
+                          const num = Number(cleaned);
+                          if (num < 1 || num > 12) {
+                            setErrors((p) => ({
+                              ...p,
+                              avanceMois:
+                                "L'avance locative doit être comprise entre 1 et 12 mois maximum.",
+                            }));
+                            return;
+                          }
+                          setAvanceMois(String(num));
+                          if (errors.avanceMois) {
+                            setErrors((p) => ({ ...p, avanceMois: undefined }));
+                          }
+                        }}
+                      />
+                    )}
+                    <View
+                      style={[
+                        styles.unitSuffixBadge,
+                        {
+                          backgroundColor: theme.cardBackground,
+                          borderLeftColor: theme.cardBorder,
+                        },
+                      ]}>
+                      <Text style={[styles.unitSuffixText, { color: theme.primaryDark }]}>
+                        mois
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.helperHint, { color: theme.textSecondary }]}>
+                    Exprimée uniquement en mois (min : 1 mois, max : 12 mois).
+                  </Text>
                   {errors.avanceMois ? (
                     <Text style={styles.fieldError}>{errors.avanceMois}</Text>
                   ) : null}
@@ -1462,9 +1556,8 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               </Text>
             </View>
             <Text style={[styles.helperText, { color: theme.textSecondary }]}>
-              Formats acceptés : Photos JPG, PNG, WEBP (max {formatFileSize(effectiveMaxPhotoBytes)}) •
-              Vidéos MP4, MOV, AVI, WEBM, MKV (max {formatFileSize(effectiveMaxVideoBytes)}). Disponible
-              pour la location et la vente.
+              Taille maximale : 20 Mo par photo (JPG, JPEG, PNG, WEBP) • Taille maximale : 50 Mo
+              par vidéo (MP4, MOV, AVI, WEBM, MKV). Disponible pour la location et la vente.
             </Text>
 
             <View style={twoColLayout ? styles.twoCol : styles.oneCol}>
@@ -1880,6 +1973,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 14,
+  },
+  avanceInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+  },
+  avanceTextInput: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+  },
+  unitSuffixBadge: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderLeftWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitSuffixText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   textArea: {
     borderRadius: 12,

@@ -416,7 +416,7 @@ class KkiapayGatewayAdapter implements PaymentGatewayInterface
                 'success' => false,
                 'payout_id' => null,
                 'status' => 'ERROR',
-                'message' => 'Erreur technique lors du décaissement : ' . $e->getMessage(),
+                'message' => 'Erreur technique lors du décaissement. Veuillez réessayer ultérieurement.',
                 'raw' => [],
             ];
         }

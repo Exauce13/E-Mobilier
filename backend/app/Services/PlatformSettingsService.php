@@ -187,7 +187,7 @@ class PlatformSettingsService
         $phpUploadBytes = self::parseIniBytes($phpUploadRaw);
         $phpPostBytes = self::parseIniBytes($phpPostRaw);
 
-        $appPhotoBytes = 12 * 1024 * 1024;
+        $appPhotoBytes = 20 * 1024 * 1024;
         $appVideoBytes = 50 * 1024 * 1024;
         $appDocBytes = 12 * 1024 * 1024;
 
@@ -207,10 +207,16 @@ class PlatformSettingsService
                 'max_photo_bytes' => min($appPhotoBytes, $effectiveFileCap),
                 'max_video_bytes' => min($appVideoBytes, $effectiveFileCap),
                 'max_document_bytes' => min($appDocBytes, $effectiveFileCap),
+                'app_max_photo_bytes' => $appPhotoBytes,
+                'app_max_video_bytes' => $appVideoBytes,
                 'php_upload_max_filesize' => $phpUploadRaw,
                 'php_post_max_size' => $phpPostRaw,
                 'php_upload_max_bytes' => $phpUploadBytes,
                 'php_post_max_bytes' => $phpPostBytes,
+                'php_max_file_uploads' => (int) (ini_get('max_file_uploads') ?: 20),
+                'php_max_execution_time' => (int) (ini_get('max_execution_time') ?: 0),
+                'php_max_input_time' => (int) (ini_get('max_input_time') ?: 0),
+                'php_memory_limit' => (string) (ini_get('memory_limit') ?: ''),
             ],
             'contact' => [
                 'phone' => $this->getString('support_phone', '+229 01 97 00 11 22'),

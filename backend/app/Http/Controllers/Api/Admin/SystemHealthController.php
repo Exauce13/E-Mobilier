@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class SystemHealthController extends Controller
 {
@@ -24,9 +25,10 @@ class SystemHealthController extends Controller
         try {
             $dbStart = microtime(true);
             DB::select('SELECT 1');
-            $dbLatencyMs = round((microtime(true) - dbStart) * 1000, 2);
+            $dbLatencyMs = round((microtime(true) - $dbStart) * 1000, 2);
         } catch (\Throwable $e) {
-            $dbStatus = 'ERROR : ' . $e->getMessage();
+            Log::error('[HEALTH_DB_ERROR] ' . $e->getMessage());
+            $dbStatus = 'ERROR';
         }
 
         // 2. Test Cache système
@@ -38,7 +40,8 @@ class SystemHealthController extends Controller
                 $cacheStatus = 'DEGRADED';
             }
         } catch (\Throwable $e) {
-            $cacheStatus = 'ERROR : ' . $e->getMessage();
+            Log::error('[HEALTH_CACHE_ERROR] ' . $e->getMessage());
+            $cacheStatus = 'ERROR';
         }
 
         // 3. Supervision des files d'attente (Queues / Jobs)

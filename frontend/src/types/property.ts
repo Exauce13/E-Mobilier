@@ -69,7 +69,7 @@ export function formatFcfa(amount: number | string): string {
   const num = Number(amount) || 0;
   return `${Math.round(num)
     .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} F CFA`;
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
 }
 
 export function resolveStorageUrl(rawUrl: string | undefined | null, storageBaseUrl: string): string | null {
@@ -84,14 +84,14 @@ export function resolveStorageUrl(rawUrl: string | undefined | null, storageBase
 export function formatRentalPeriodSuffix(period?: string | null): string {
   switch (period) {
     case 'trimestriel':
-      return '/trimestre';
+      return ' / trimestre';
     case 'semestriel':
-      return '/semestre';
+      return ' / semestre';
     case 'annuel':
-      return '/an';
+      return ' / an';
     case 'mensuel':
     default:
-      return '/mois';
+      return ' / mois';
   }
 }
 

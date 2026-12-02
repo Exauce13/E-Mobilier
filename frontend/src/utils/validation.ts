@@ -44,6 +44,16 @@ export function isPositiveIntegerDigits(value: string, allowZero = false): boole
 }
 
 /**
+ * Valide l'avance locative exprimée exclusivement en mois (entier de 1 à 12 inclus).
+ */
+export function isValidRentalAvanceMonths(value: string): boolean {
+  const trimmed = value.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return false;
+  const num = Number(trimmed);
+  return Number.isInteger(num) && num >= 1 && num <= 12;
+}
+
+/**
  * Valide un nom de quartier :
  * - Lettres (avec accents), chiffres, espaces, tirets et apostrophes autorisés
  * - Au moins une lettre obligatoire (refuse les valeurs uniquement numériques)

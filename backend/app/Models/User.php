@@ -78,6 +78,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Visites physiques attribuées à l'utilisateur en tant que Chef de zone responsable.
+     */
+    public function visitesChefDeZone(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Visite_client::class, 'chef_zone_id');
+    }
+
+    /**
      * Paiements effectués par l'utilisateur.
      */
     public function paiements(): \Illuminate\Database\Eloquent\Relations\HasMany

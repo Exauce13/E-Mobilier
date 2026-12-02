@@ -115,6 +115,8 @@ class UpdatePosteRequest extends FormRequest
      */
     public function rules(): array
     {
+        $isVente = $this->input('transaction_type') === 'vente';
+
         return [
             'type' => ['sometimes', 'string', 'in:parcelle,maison,chambre'],
             'transaction_type' => ['sometimes', 'string', 'in:vente,location'],
@@ -126,7 +128,9 @@ class UpdatePosteRequest extends FormRequest
             'eau_courant' => ['sometimes', 'string', 'max:255'],
             'surface' => ['sometimes', 'nullable', 'numeric', 'min:1'],
             'nombres_chambres' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0'],
-            'avance_mois' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0', 'max:120'],
+            'avance_mois' => $isVente
+                ? ['nullable', 'integer', 'min:0', 'max:12']
+                : ['nullable', 'regex:/^\d+$/', 'integer', 'min:1', 'max:12'],
             'rental_period' => ['nullable', 'string', 'in:mensuel,trimestriel,semestriel,annuel'],
             'rental_duration_min' => ['nullable', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:1200'],
             'rental_conditions' => ['nullable', 'string', 'max:3000'],
@@ -151,12 +155,12 @@ class UpdatePosteRequest extends FormRequest
             'document_types' => ['nullable', 'array'],
             'document_types.*' => ['string', 'in:convention_vente,permis_habiter,attestation_recasement,titre_foncier,certificat_etat_lieux,cec,plan_cadastral,autre'],
 
-            // Nouveaux médias éventuels
-            'photos' => ['nullable', 'array'],
-            'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
-            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
+            // Nouveaux médias éventuels (photos max 20 Mo, vidéos max 50 Mo)
+            'photos' => ['nullable', 'array', 'max:15'],
+            'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
+            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:20480'],
 
-            'videos' => ['nullable', 'array'],
+            'videos' => ['nullable', 'array', 'max:5'],
             'videos.*' => ['file', 'mimes:mp4,mov,avi,webm,mkv', 'max:51200'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,avi,webm,mkv', 'max:51200'],
 
@@ -230,9 +234,10 @@ class UpdatePosteRequest extends FormRequest
             'prix.min' => 'Le prix ne peut pas être négatif.',
             'nombres_chambres.regex' => 'Le nombre de chambres doit contenir uniquement des chiffres entiers positifs.',
             'nombres_chambres.integer' => 'Le nombre de chambres doit être un nombre entier.',
-            'avance_mois.regex' => "L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).",
-            'avance_mois.integer' => "Le nombre de mois d'avance doit être un nombre entier positif.",
-            'avance_mois.min' => "Le nombre de mois d'avance ne peut pas être négatif.",
+            'avance_mois.regex' => "L'avance doit être un nombre entier compris entre 1 et 12 mois.",
+            'avance_mois.integer' => "L'avance doit être un nombre entier compris entre 1 et 12 mois.",
+            'avance_mois.min' => "L'avance minimale autorisée est de 1 mois.",
+            'avance_mois.max' => "L'avance maximale autorisée est de 12 mois.",
             'rental_duration_min.regex' => 'La durée minimale de location doit contenir uniquement des chiffres entiers positifs.',
             'rental_duration_min.integer' => 'La durée minimale de location doit être un nombre entier positif.',
             'rental_duration_min.min' => 'La durée minimale de location doit être au moins égale à 1 mois.',
@@ -247,10 +252,14 @@ class UpdatePosteRequest extends FormRequest
             'documents.*.mimes' => 'Chaque document doit être au format PDF, JPG, JPEG ou PNG.',
 
             // Médias
+            'photos.max' => 'Vous pouvez envoyer au maximum 15 photos par annonce.',
             'photos.*.uploaded' => "La photo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
             'photos.*.mimes' => 'Les photos doivent être au format JPG, JPEG, PNG ou WEBP.',
-            'photos.*.max' => 'Chaque photo ne doit pas dépasser 12 Mo.',
+            'photos.*.max' => 'Chaque photo ne doit pas dépasser 20 Mo.',
+            'photo.max' => 'La photo ne doit pas dépasser 20 Mo.',
+            'videos.max' => 'Vous pouvez envoyer au maximum 5 vidéos par annonce.',
             'videos.*.uploaded' => "La vidéo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
+            'videos.*.mimes' => 'Les vidéos doivent être au format MP4, MOV, AVI, WEBM ou MKV.',
             'videos.*.max' => 'Chaque vidéo ne doit pas dépasser 50 Mo.',
             'medias.*.max' => 'Chaque média ne doit pas dépasser 50 Mo.',
         ];

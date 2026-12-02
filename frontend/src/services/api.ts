@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import type {
@@ -41,14 +42,53 @@ import type {
 } from '@/types/api';
 
 /**
+ * Extrait l'adresse IP LAN de la machine de développement depuis Expo Go / Metro
+ * (ex: "192.168.1.106:8081" -> "192.168.1.106") afin qu'un téléphone physique
+ * Android ou iOS puisse joindre automatiquement le backend Laravel sur le port 8000.
+ */
+function resolveExpoLanHost(): string | null {
+  if (Platform.OS === 'web') return null;
+
+  const rawHostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as any)?.manifest2?.extra?.expoGo?.debuggerHost ||
+    (Constants as any)?.manifest?.debuggerHost ||
+    '';
+
+  if (typeof rawHostUri !== 'string' || !rawHostUri.trim()) {
+    return null;
+  }
+
+  const withoutProtocol = rawHostUri.trim().replace(/^https?:\/\//i, '');
+  const host = withoutProtocol.split('/')[0]?.split(':')[0]?.trim() || '';
+
+  if (
+    !host ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.exp.direct') ||
+    host.endsWith('.expo.dev')
+  ) {
+    return null;
+  }
+
+  return host;
+}
+
+/**
  * URL de base de l'API backend Laravel.
+ * - Configurable explicitement via EXPO_PUBLIC_API_URL
+ * - Sur téléphone physique (Android / iOS via Expo Go) : IP LAN détectée automatiquement (port 8000)
  * - Sur Android Emulator : 10.0.2.2 redirige vers le localhost de la machine hôte
  * - Sur Web / iOS Simulator : 127.0.0.1:8000
- * - Configurable via EXPO_PUBLIC_API_URL
  */
 export const getApiBaseUrl = (): string => {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  }
+  const lanHost = resolveExpoLanHost();
+  if (lanHost) {
+    return `http://${lanHost}:8000/api`;
   }
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:8000/api';
@@ -208,6 +248,107 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
   return str ? `?${str}` : '';
 }
 
+const DEFAULT_SERVICE_UNAVAILABLE_MSG =
+  'Le service est momentanément indisponible. Veuillez réessayer dans quelques instants.';
+const DEFAULT_GENERIC_ERROR_MSG =
+  'Une erreur est survenue. Veuillez réessayer dans quelques instants.';
+
+const TECHNICAL_ERROR_PATTERNS: RegExp[] = [
+  /SQLSTATE/i,
+  /PDOException/i,
+  /QueryException/i,
+  /Connection refused/i,
+  /\(Connection:\s*\w+/i,
+  /\bHost:\s*[\w.:-]+/i,
+  /\bPort:\s*\d+/i,
+  /\bDatabase:\s*[\w-]+/i,
+  /\bSQL:\s*(select|insert|update|delete|create|alter|drop)\b/i,
+  /\bselect\s+.+\s+from\s+[`"\w]/i,
+  /\binsert\s+into\s+[`"\w]/i,
+  /\bupdate\s+[`"\w]+\s+set\b/i,
+  /\bdelete\s+from\s+[`"\w]/i,
+  /Unknown database/i,
+  /Access denied for user/i,
+  /server has gone away/i,
+  /Base table or view not found/i,
+  /Integrity constraint violation/i,
+  /Syntax error or access violation/i,
+  /Unknown column/i,
+  /Illuminate\\/i,
+  /App\\(Models|Http|Services)\\/i,
+  /vendor\/laravel/i,
+  /(\/opt\/|\/var\/|\/home\/|\/usr\/|C:\\\\).*\.php/i,
+  /Stack trace:/i,
+  /\b(Fatal|Parse) error\b/i,
+  /Call to (undefined|a member function)/i,
+  /Attempt to read property/i,
+  /Undefined (array key|variable|property)/i,
+  /No query results for model/i,
+  /Target class \[.+\] does not exist/i,
+  /BindingResolutionException/i,
+  /MethodNotAllowedHttpException/i,
+  /ECONNREFUSED|ETIMEDOUT|ENOTFOUND/i,
+  /<!DOCTYPE|<html/i,
+  /\b(SyntaxError|TypeError|ReferenceError)\b/,
+];
+
+export function isTechnicalErrorMessage(message: string): boolean {
+  return TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+export function sanitizeApiErrorMessage(
+  rawMessage: unknown,
+  statusCode?: number,
+  fallback?: string
+): string {
+  const defaultMsg =
+    fallback ||
+    (statusCode === 503 || statusCode === 502 || statusCode === 504
+      ? DEFAULT_SERVICE_UNAVAILABLE_MSG
+      : DEFAULT_GENERIC_ERROR_MSG);
+
+  if (typeof rawMessage !== 'string') {
+    return defaultMsg;
+  }
+
+  const trimmed = rawMessage.trim();
+  if (!trimmed) {
+    return defaultMsg;
+  }
+
+  if (isTechnicalErrorMessage(trimmed)) {
+    return statusCode === 503 || /connection refused|gone away|econnrefused/i.test(trimmed)
+      ? DEFAULT_SERVICE_UNAVAILABLE_MSG
+      : defaultMsg;
+  }
+
+  if (statusCode && statusCode >= 500 && trimmed.length > 220) {
+    return defaultMsg;
+  }
+
+  return trimmed;
+}
+
+function sanitizeValidationErrors(
+  rawErrors: unknown
+): Record<string, string[]> | undefined {
+  if (!rawErrors || typeof rawErrors !== 'object') {
+    return undefined;
+  }
+
+  const sanitized: Record<string, string[]> = {};
+  for (const [field, messages] of Object.entries(rawErrors as Record<string, unknown>)) {
+    if (Array.isArray(messages)) {
+      sanitized[field] = messages.map((msg) =>
+        sanitizeApiErrorMessage(msg, 422, 'Valeur invalide.')
+      );
+    } else if (typeof messages === 'string') {
+      sanitized[field] = [sanitizeApiErrorMessage(messages, 422, 'Valeur invalide.')];
+    }
+  }
+  return sanitized;
+}
+
 /**
  * Fonction générique pour effectuer des requêtes vers l'API.
  * Supporte JSON et FormData (multipart/form-data).
@@ -242,12 +383,22 @@ export async function apiRequest<T = any>(
     const json = await response.json().catch(() => null);
 
     if (!response.ok) {
+      const safeRest: Record<string, any> = {};
+      if (json && typeof json === 'object') {
+        for (const [key, value] of Object.entries(json)) {
+          if (['exception', 'file', 'line', 'trace', 'error'].includes(key)) {
+            continue;
+          }
+          safeRest[key] = value;
+        }
+      }
+
       return {
-        ...(json || {}),
+        ...safeRest,
         success: false,
         statusCode: response.status,
-        message: json?.message || `Erreur serveur (${response.status})`,
-        errors: json?.errors,
+        message: sanitizeApiErrorMessage(json?.message, response.status),
+        errors: sanitizeValidationErrors(json?.errors),
         data: json?.data,
       };
     }
@@ -256,8 +407,7 @@ export async function apiRequest<T = any>(
   } catch {
     return {
       success: false,
-      message:
-        'Impossible de contacter le serveur E-Mobilier. Vérifiez que le backend est actif et joignable.',
+      message: DEFAULT_SERVICE_UNAVAILABLE_MSG,
     };
   }
 }
@@ -878,6 +1028,9 @@ export const adminApi = {
   getZones: async (filters?: { is_active?: boolean; commune?: string }): Promise<ApiResponse<ZoneSummary[]>> => {
     return apiRequest(`/admin/zones${buildQuery(filters || {})}`, { method: 'GET' });
   },
+  getZoneChefs: async (zoneId: number): Promise<ApiResponse<import('@/types/api').ZoneChefItem[]>> => {
+    return apiRequest(`/admin/zones/${zoneId}/chefs-de-zone`, { method: 'GET' });
+  },
   createZone: async (payload: {
     nom: string;
     departement: string;
@@ -1035,11 +1188,16 @@ export const adminApi = {
   assignerZoneVisite: async (
     id: number,
     zoneId: number,
+    chefZoneId: number,
     targetAgentId?: number | null
   ): Promise<ApiResponse<AdminVisiteItem>> => {
     return apiRequest(`/admin/visites/${id}/assigner-zone`, {
       method: 'POST',
-      body: JSON.stringify({ zone_id: zoneId, target_agent_id: targetAgentId || null }),
+      body: JSON.stringify({
+        zone_id: zoneId,
+        chef_zone_id: chefZoneId,
+        target_agent_id: targetAgentId ?? null,
+      }),
     });
   },
   planifierVisite: async (
@@ -1076,6 +1234,39 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ commentaires, offre_montant: offreMontant }),
     });
+  },
+
+  // Centre de supervision globale Super Administrateur
+  getSupervisionNotifications: async (params?: {
+    category?: import('@/types/api').SupervisionNotificationCategory;
+    unread_only?: boolean;
+    since_id?: number;
+    page?: number;
+    per_page?: number;
+  }): Promise<
+    ApiResponse<NotificationInterneItem[]> & {
+      counts?: import('@/types/api').SupervisionNotificationsCounts;
+      latest_id?: number;
+    }
+  > => {
+    return apiRequest(`/super-admin/supervision/notifications${buildQuery(params || {})}`, {
+      method: 'GET',
+    });
+  },
+  getSupervisionPublication: async (
+    id: number
+  ): Promise<ApiResponse<import('@/types/api').SupervisionPublicationDetail>> => {
+    return apiRequest(`/super-admin/supervision/publications/${id}`, { method: 'GET' });
+  },
+  getSupervisionVisite: async (
+    id: number
+  ): Promise<ApiResponse<import('@/types/api').SupervisionVisiteDetail>> => {
+    return apiRequest(`/super-admin/supervision/visites/${id}`, { method: 'GET' });
+  },
+  getSupervisionDemande: async (
+    id: number
+  ): Promise<ApiResponse<import('@/types/api').SupervisionDemandeDetail>> => {
+    return apiRequest(`/super-admin/supervision/demandes/${id}`, { method: 'GET' });
   },
 
   // Brique C : Demandes Clients & Matching

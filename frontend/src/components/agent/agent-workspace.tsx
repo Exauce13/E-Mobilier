@@ -39,6 +39,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PropertyDocumentsManagerModal } from '@/components/property/property-documents-manager-modal';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -116,6 +117,9 @@ export function AgentWorkspace({
   const [statusFilter, setStatusFilter] = useState<string>('tous');
   const [searchProp, setSearchProp] = useState('');
   const [debouncedSearchProp, setDebouncedSearchProp] = useState('');
+
+  // Modal de gestion documentaire (espace agent propriétaire uniquement)
+  const [docsManagerProp, setDocsManagerProp] = useState<BackendProperty | null>(null);
 
   // Quick edit property modal
   const [editingProp, setEditingProp] = useState<BackendProperty | null>(null);
@@ -216,10 +220,17 @@ export function AgentWorkspace({
         visitStatusFilter === 'tous' ? undefined : visitStatusFilter
       );
       if (res.success && res.data) {
-        // Filtrer uniquement les visites demandées par cet agent (client_id === user.id)
+        // Filtrer uniquement les visites demandées par cet agent (client_id === user.id) et éviter tout doublon par bien
         const all = res.data.data || [];
         const own = user ? all.filter((v) => String(v.client_id) === String(user.id)) : all;
-        setMyRequestedVisits(own);
+        const seenProperties = new Set<string>();
+        const uniqueOwn = own.filter((visit) => {
+          const key = `${visit.client_id}-${visit.property_id}`;
+          if (seenProperties.has(key)) return false;
+          seenProperties.add(key);
+          return true;
+        });
+        setMyRequestedVisits(uniqueOwn);
       }
     } finally {
       setLoadingMyVisits(false);
@@ -881,7 +892,7 @@ export function AgentWorkspace({
                               </Text>
                             </Pressable>
                             <Pressable
-                              onPress={() => router.push(`/property/${prop.id}?section=documents` as any)}
+                              onPress={() => setDocsManagerProp(prop)}
                               style={[styles.smallBtn, { backgroundColor: '#FEF3C7' }]}>
                               <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 12 }}>
                                 Documents ({prop.documents?.length ?? 0})
@@ -1509,6 +1520,19 @@ export function AgentWorkspace({
           </View>
         </View>
       </Modal>
+
+      <PropertyDocumentsManagerModal
+        property={docsManagerProp}
+        onClose={() => setDocsManagerProp(null)}
+        onDocumentsUpdated={(propertyId, nextDocs) => {
+          setMyProps((prev) =>
+            prev.map((item) => (item.id === propertyId ? { ...item, documents: nextDocs } : item))
+          );
+          setDocsManagerProp((prev) =>
+            prev && prev.id === propertyId ? { ...prev, documents: nextDocs } : prev
+          );
+        }}
+      />
     </SafeAreaView>
   );
 }

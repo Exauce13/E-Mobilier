@@ -23,6 +23,11 @@ class Visite_client extends Model
     ];
 
     /**
+     * Message métier officiel lorsqu'un utilisateur tente une seconde demande de visite sur un même bien.
+     */
+    public const DUPLICATE_VISIT_MESSAGE = 'Vous avez déjà effectué une demande de visite pour ce bien. Vous ne pouvez pas effectuer une deuxième demande.';
+
+    /**
      * The table associated with the model.
      *
      * @var string
@@ -38,6 +43,9 @@ class Visite_client extends Model
         'client_id',
         'property_id',
         'zone_id',
+        'chef_zone_id',
+        'assigned_by_id',
+        'assigned_at',
         'target_agent_id',
         'scheduled_date',
         'status',
@@ -90,6 +98,7 @@ class Visite_client extends Model
     {
         return [
             'scheduled_date' => 'datetime',
+            'assigned_at' => 'datetime',
             'is_fee_paid' => 'boolean',
             'is_escalade_haute' => 'boolean',
             'offre_montant' => 'decimal:2',
@@ -113,6 +122,50 @@ class Visite_client extends Model
     }
 
     /**
+     * Chef de zone (Responsable de zone) désigné comme responsable principal de cette visite.
+     */
+    public function chefDeZone(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'chef_zone_id');
+    }
+
+    /**
+     * Administrateur ayant effectué la dernière affectation de la visite.
+     */
+    public function assignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_by_id');
+    }
+
+    /**
+     * Vérifie si un utilisateur administratif (notamment un Chef de zone) est autorisé à consulter/gérer cette visite.
+     * Règle stricte : lorsqu'un Chef de zone spécifique (chef_zone_id) est assigné, seul ce Chef de zone
+     * (en plus des Super Admins / Secrétaire / Admin) peut consulter ou gérer la visite.
+     */
+    public function isAccessibleByAdminUser(User $user): bool
+    {
+        if (! $user->isResponsableZone() || $user->isSuperAdminPrincipal() || $user->isSuperAdminTechnique()) {
+            return true;
+        }
+
+        if ($this->chef_zone_id !== null) {
+            return (int) $this->chef_zone_id === (int) $user->id;
+        }
+
+        $userZoneId = $user->zone_id;
+        $propZoneId = $this->propriete?->zone_id;
+        $visiteZoneId = $this->zone_id;
+        $isAssignedAgent = (int) $this->target_agent_id === (int) $user->id;
+        $commune = $user->zone?->commune;
+        $isSameCommune = $commune && $this->propriete?->commune
+            && str_contains(mb_strtolower($this->propriete->commune), mb_strtolower($commune));
+
+        return ($userZoneId !== null && ($visiteZoneId === $userZoneId || $propZoneId === $userZoneId))
+            || $isAssignedAgent
+            || $isSameCommune;
+    }
+
+    /**
      * Agent ou Responsable de zone assigné à la visite.
      */
     public function agentAssigne(): BelongsTo
@@ -126,6 +179,28 @@ class Visite_client extends Model
     public function property(): BelongsTo
     {
         return $this->propriete();
+    }
+
+    /**
+     * Vérifie si un utilisateur possède déjà une demande de visite pour un bien donné (quel que soit le statut).
+     */
+    public static function existsForUserAndProperty(int $userId, int $propertyId): bool
+    {
+        return static::query()
+            ->where('client_id', $userId)
+            ->where('property_id', $propertyId)
+            ->exists();
+    }
+
+    /**
+     * Récupère l'éventuelle demande de visite existante d'un utilisateur pour un bien donné (tous statuts inclus).
+     */
+    public static function findForUserAndProperty(int $userId, int $propertyId): ?self
+    {
+        return static::query()
+            ->where('client_id', $userId)
+            ->where('property_id', $propertyId)
+            ->first();
     }
 
     /**

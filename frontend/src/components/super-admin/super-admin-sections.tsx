@@ -1029,8 +1029,10 @@ export function SuperAdminFinanceSection() {
  * ========================================================================== */
 export function SuperAdminPostsSection({
   onOpenPublish,
+  onInspectPublication,
 }: {
   onOpenPublish?: () => void;
+  onInspectPublication?: (id: number) => void;
 } = {}) {
   const storageBaseUrl = getStorageBaseUrl();
   const [authorRole, setAuthorRole] = useState<'all' | 'client' | 'agent' | 'staff'>('all');
@@ -1264,6 +1266,11 @@ export function SuperAdminPostsSection({
 
               <View style={styles.cardFooterRow}>
                 <View style={styles.rowWrap}>
+                  {onInspectPublication && (
+                    <Pressable onPress={() => onInspectPublication(p.id)}>
+                      <Text style={styles.greenLink}>Superviser (Fiche &amp; Auteur)</Text>
+                    </Pressable>
+                  )}
                   <Pressable onPress={() => handleOpenDocs(p.id)}>
                     <Text style={styles.greenLink}>Justificatifs / TF</Text>
                   </Pressable>

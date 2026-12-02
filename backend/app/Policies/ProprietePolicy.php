@@ -138,9 +138,12 @@ class ProprietePolicy
 
     /**
      * Ajout, remplacement ou suppression de documents sur un bien.
+     * Strictement réservé au propriétaire du bien, Super Admin (Principal/Technique) ou Admin.
      */
     public function manageDocuments(User $user, Proprietes $propriete): bool
     {
+        $user->refreshRoleState();
+
         return $this->update($user, $propriete);
     }
 

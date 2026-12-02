@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Client;
 
+use App\Events\SearchRequestSubmittedForSupervision;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PostRechercheRequest;
 use App\Http\Requests\UpdatePostRechercheRequest;
@@ -49,6 +50,9 @@ class PosteRechercheController extends Controller
                 'status' => 'active',
             ]);
 
+            // Notification automatique de supervision à tous les Super Administrateurs (après enregistrement réussi)
+            SearchRequestSubmittedForSupervision::dispatch($demande);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Demande de recherche de bien immobilier enregistrée avec succès.',
@@ -63,7 +67,6 @@ class PosteRechercheController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de l\'enregistrement de votre demande.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -141,7 +144,6 @@ class PosteRechercheController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la mise à jour de votre demande.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }
@@ -308,7 +310,6 @@ class PosteRechercheController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Une erreur est survenue lors de la suppression de la demande.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
     }

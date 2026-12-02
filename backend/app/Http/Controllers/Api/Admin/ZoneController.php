@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Models\Zone;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class ZoneController extends Controller
@@ -34,7 +36,7 @@ class ZoneController extends Controller
             $query->where('departement', $like, '%' . $request->input('departement') . '%');
         }
 
-        $zones = $query->withCount(['users', 'proprietes'])
+        $zones = $query->withCount(['users', 'proprietes', 'chefsDeZone'])
             ->orderBy('departement')
             ->orderBy('commune')
             ->get();
@@ -44,6 +46,63 @@ class ZoneController extends Controller
             'message' => 'Référentiel des zones géographiques récupéré avec succès.',
             'count' => $zones->count(),
             'data' => $zones,
+        ]);
+    }
+
+    /**
+     * Retourne dynamiquement uniquement les Chefs de zone (rôle 'Responsable de zone')
+     * effectivement rattachés à la zone géographique sélectionnée.
+     */
+    public function chefsDeZone(int $id): JsonResponse
+    {
+        $zone = Zone::findOrFail($id);
+
+        $chefs = User::query()
+            ->where('zone_id', $zone->id)
+            ->whereHas('roles', fn ($q) => $q->where('name', 'Responsable de zone'))
+            ->orderByRaw("CASE WHEN statut = 'actif' THEN 0 ELSE 1 END")
+            ->orderBy('name')
+            ->orderBy('prenom')
+            ->get()
+            ->map(function (User $u) use ($zone) {
+                $photoUrl = null;
+                if ($u->photo_profil) {
+                    $photoUrl = str_starts_with($u->photo_profil, 'http')
+                        ? $u->photo_profil
+                        : url(Storage::url($u->photo_profil));
+                }
+
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'prenom' => $u->prenom,
+                    'nom_complet' => $u->full_name ?: $u->email,
+                    'email' => $u->email,
+                    'telephone' => $u->telephone,
+                    'photo_profil' => $u->photo_profil,
+                    'photo_url' => $photoUrl,
+                    'statut' => $u->statut ?? 'actif',
+                    'is_active' => $u->isActif(),
+                    'zone_id' => $zone->id,
+                    'zone_nom' => $zone->nom,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'message' => $chefs->isEmpty()
+                ? 'Aucun Chef de zone n\'est actuellement affecté à cette zone. Veuillez choisir une autre zone ou affecter d\'abord un Chef de zone.'
+                : 'Chefs de zone récupérés avec succès.',
+            'zone' => [
+                'id' => $zone->id,
+                'nom' => $zone->nom,
+                'code' => $zone->code,
+                'commune' => $zone->commune,
+                'departement' => $zone->departement,
+            ],
+            'count' => $chefs->count(),
+            'data' => $chefs,
         ]);
     }
 

@@ -61,6 +61,7 @@ import type {
   MatchingPropertySuggestion,
   OperationalAgentItem,
   VisitesStats,
+  ZoneChefItem,
   ZoneSummary,
 } from '@/types/api';
 import { formatFcfa, resolveStorageUrl } from '@/types/property';
@@ -210,14 +211,20 @@ function copyText(value?: string | null, onDone?: () => void) {
   }
 }
 
+function getTomorrowDateTimeString(): string {
+  return new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 export function VisitesDemandesWorkspace({
   initialTab = 'visites',
+  initialVisiteId = null,
   activeTab: controlledTab,
   onTabChange,
   onCharteRequired,
   hideHeader = false,
 }: {
   initialTab?: ActiveTab;
+  initialVisiteId?: number | null;
   activeTab?: ActiveTab;
   onTabChange?: (tab: ActiveTab) => void;
   onCharteRequired?: CharteErrorHandler;
@@ -292,8 +299,11 @@ export function VisitesDemandesWorkspace({
   const [visitesTotalFiltered, setVisitesTotalFiltered] = useState(0);
 
   // Filtres Visites
-  const [visSearch, setVisSearch] = useState('');
-  const [visSearchInput, setVisSearchInput] = useState('');
+  const initialVisRef = initialVisiteId
+    ? `VIS-${String(initialVisiteId).padStart(5, '0')}`
+    : '';
+  const [visSearch, setVisSearch] = useState(initialVisRef);
+  const [visSearchInput, setVisSearchInput] = useState(initialVisRef);
   const [visStatusFilter, setVisStatusFilter] = useState<string>('all');
   const [visZoneFilter, setVisZoneFilter] = useState<string>('all');
   const [visAgentFilter, setVisAgentFilter] = useState<string>('all');
@@ -349,7 +359,12 @@ export function VisitesDemandesWorkspace({
   const [vDateInput, setVDateInput] = useState('');
   const [vInstructions, setVInstructions] = useState('');
   const [vAgentId, setVAgentId] = useState<number | null>(null);
-  const [vZoneId, setVZoneId] = useState<number>(1);
+  const [vZoneId, setVZoneId] = useState<number | null>(null);
+  const [vChefZoneId, setVChefZoneId] = useState<number | null>(null);
+  const [zoneChefs, setZoneChefs] = useState<ZoneChefItem[]>([]);
+  const [loadingZoneChefs, setLoadingZoneChefs] = useState(false);
+  const [zoneChefsMessage, setZoneChefsMessage] = useState<string | null>(null);
+  const zoneChefsReqIdRef = useRef(0);
   const [vCrInput, setVCrInput] = useState('');
   const [vClotureIssue, setVClotureIssue] = useState<'succes_offre' | 'sans_suite' | 'client_absent' | 'autre'>('succes_offre');
   const [vMotif, setVMotif] = useState('');
@@ -703,6 +718,58 @@ export function VisitesDemandesWorkspace({
     }
   };
 
+  // Agents mobiliers strictement séparés des Chefs de zone pour l'affectation secondaire facultative
+  const secondaryMobilierAgents = useMemo(
+    () => agents.filter((a) => a.role === 'Agent mobilier'),
+    [agents]
+  );
+
+  // Chargement dynamique des Chefs de zone rattachés à la zone sélectionnée
+  const loadChefsForZone = useCallback(async (zoneId: number, preserveChefId?: number | null) => {
+    const reqId = ++zoneChefsReqIdRef.current;
+    setLoadingZoneChefs(true);
+    setZoneChefs([]);
+    setZoneChefsMessage(null);
+    setVChefZoneId(null);
+
+    try {
+      const res = await adminApi.getZoneChefs(zoneId);
+      if (reqId !== zoneChefsReqIdRef.current) return;
+
+      if (res.success && Array.isArray(res.data)) {
+        setZoneChefs(res.data);
+        if (res.data.length === 0) {
+          setZoneChefsMessage(
+            res.message ||
+              "Aucun Chef de zone n'est actuellement affecté à cette zone. Veuillez choisir une autre zone ou affecter d'abord un Chef de zone."
+          );
+          setVChefZoneId(null);
+        } else if (
+          preserveChefId &&
+          res.data.some((c) => c.id === preserveChefId && c.is_active)
+        ) {
+          setVChefZoneId(preserveChefId);
+        } else {
+          setVChefZoneId(null);
+        }
+      } else {
+        setZoneChefs([]);
+        setZoneChefsMessage(
+          res.message || 'Impossible de récupérer les Chefs de zone pour cette zone.'
+        );
+      }
+    } finally {
+      if (reqId === zoneChefsReqIdRef.current) {
+        setLoadingZoneChefs(false);
+      }
+    }
+  }, []);
+
+  const handleSelectZoneInModal = (zoneId: number) => {
+    setVZoneId(zoneId);
+    void loadChefsForZone(zoneId, null);
+  };
+
   // =========================================================================
   // ACTIONS VISITES PHYSIQUES
   // =========================================================================
@@ -714,7 +781,7 @@ export function VisitesDemandesWorkspace({
     if (mode === 'planifier') {
       const defaultDate = visit.scheduled_date
         ? visit.scheduled_date.slice(0, 16).replace('T', ' ')
-        : new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+        : getTomorrowDateTimeString();
       setVDateInput(defaultDate);
       setVInstructions(visit.instructions_itineraire || '');
       setVAgentId(visit.target_agent_id ?? null);
@@ -727,8 +794,18 @@ export function VisitesDemandesWorkspace({
       setVEscaladeAmount(visit.offre_montant ? String(visit.offre_montant) : '');
       setVEscaladeNote('');
     } else if (mode === 'zone') {
-      setVZoneId(visit.zone_id || zones[0]?.id || 1);
-      setVAgentId(visit.target_agent_id ?? null);
+      const initialZone = visit.zone_id ?? null;
+      setVZoneId(initialZone);
+      setVChefZoneId(visit.chef_zone_id ?? null);
+      const isSecondaryAgent =
+        visit.target_agent_id &&
+        secondaryMobilierAgents.some((a) => a.id === visit.target_agent_id);
+      setVAgentId(isSecondaryAgent ? visit.target_agent_id ?? null : null);
+      setZoneChefs([]);
+      setZoneChefsMessage(null);
+      if (initialZone) {
+        void loadChefsForZone(initialZone, visit.chef_zone_id ?? null);
+      }
     } else if (mode === 'statut') {
       const next = (visit.allowed_transitions || [])[0] as any;
       setVStatusChoice(next || 'confirmed');
@@ -752,6 +829,16 @@ export function VisitesDemandesWorkspace({
       notify('error', 'Commentaire requis', 'Veuillez détailler l’offre (minimum 5 caractères).');
       return;
     }
+    if (mode === 'zone') {
+      if (!vZoneId) {
+        notify('error', 'Zone requise', 'Veuillez d’abord sélectionner une zone géographique.');
+        return;
+      }
+      if (!vChefZoneId) {
+        notify('error', 'Chef de zone requis', 'Veuillez sélectionner un Chef de zone rattaché à cette zone.');
+        return;
+      }
+    }
 
     setBusyKey(`visit-${mode}-${visit.id}`);
     try {
@@ -772,8 +859,8 @@ export function VisitesDemandesWorkspace({
           vEscaladeNote.trim(),
           vEscaladeAmount ? Number(vEscaladeAmount) : undefined
         );
-      } else if (mode === 'zone') {
-        res = await adminApi.assignerZoneVisite(visit.id, vZoneId, vAgentId);
+      } else if (mode === 'zone' && vZoneId && vChefZoneId) {
+        res = await adminApi.assignerZoneVisite(visit.id, vZoneId, vChefZoneId, vAgentId);
       } else if (mode === 'statut') {
         res = await adminApi.updateAdminVisiteStatut(visit.id, vStatusChoice, vMotif.trim() || undefined);
       }
@@ -1372,12 +1459,20 @@ export function VisitesDemandesWorkspace({
                           </View>
 
                           <View style={styles.infoPair}>
-                            <UserCheck size={14} color={v.agent_assigne ? UI.green : UI.muted} />
-                            <Text style={styles.infoLabel}>Agent responsable :</Text>
-                            <Text style={[styles.infoValue, !v.agent_assigne && { color: UI.amberText }]}>
-                              {v.agent_assigne?.nom_complet || 'Non assigné'}
+                            <ShieldCheck size={14} color={v.chef_de_zone ? UI.green : UI.muted} />
+                            <Text style={styles.infoLabel}>Chef de zone :</Text>
+                            <Text style={[styles.infoValue, !v.chef_de_zone && { color: UI.amberText }]}>
+                              {v.chef_de_zone?.nom_complet || 'Non assigné'}
                             </Text>
                           </View>
+
+                          {v.agent_assigne && (
+                            <View style={styles.infoPair}>
+                              <UserCheck size={14} color={UI.green} />
+                              <Text style={styles.infoLabel}>Agent terrain :</Text>
+                              <Text style={styles.infoValue}>{v.agent_assigne.nom_complet}</Text>
+                            </View>
+                          )}
 
                           <View style={styles.infoPair}>
                             <MapPin size={14} color={UI.muted} />
@@ -2609,7 +2704,7 @@ export function VisitesDemandesWorkspace({
                     : visitActionModal?.mode === 'escalade'
                     ? 'Escalader une offre commerciale'
                     : visitActionModal?.mode === 'zone'
-                    ? 'Assigner Zone & Agent'
+                    ? 'Affecter Zone & Chef de zone'
                     : 'Modifier le statut'}
                 </Text>
                 <Text style={styles.modalSub}>{visitActionModal?.visit.reference_visite}</Text>
@@ -2736,39 +2831,162 @@ export function VisitesDemandesWorkspace({
             )}
 
             {visitActionModal?.mode === 'zone' && (
-              <View style={{ gap: 10 }}>
-                <Text style={styles.inputLabel}>Zone géographique *</Text>
-                <View style={styles.pillRow}>
-                  {zones.map((z) => (
-                    <Pressable
-                      key={z.id}
-                      onPress={() => setVZoneId(z.id)}
-                      style={[styles.miniPill, vZoneId === z.id && styles.miniPillActive, WEB_CURSOR]}>
-                      <Text style={[styles.miniPillText, vZoneId === z.id && styles.miniPillTextActive]}>
-                        {z.nom}
-                      </Text>
-                    </Pressable>
-                  ))}
+              <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 14 }} showsVerticalScrollIndicator={false}>
+                {/* Étape 1 : Zone géographique */}
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.inputLabel}>1. Zone géographique *</Text>
+                  {zones.length === 0 ? (
+                    <Text style={styles.modalBodyText}>Aucune zone géographique disponible en base.</Text>
+                  ) : (
+                    <View style={styles.pillRow}>
+                      {zones.map((z) => {
+                        const selected = vZoneId === z.id;
+                        return (
+                          <Pressable
+                            key={z.id}
+                            onPress={() => handleSelectZoneInModal(z.id)}
+                            style={[styles.miniPill, selected && styles.miniPillActive, WEB_CURSOR]}>
+                            <Text style={[styles.miniPillText, selected && styles.miniPillTextActive]}>
+                              {z.nom}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
-                <Text style={styles.inputLabel}>Agent responsable (optionnel)</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-                  <Pressable
-                    onPress={() => setVAgentId(null)}
-                    style={[styles.miniPill, vAgentId === null && styles.miniPillActive, WEB_CURSOR]}>
-                    <Text style={[styles.miniPillText, vAgentId === null && styles.miniPillTextActive]}>Inchangé</Text>
-                  </Pressable>
-                  {agents.map((a) => (
-                    <Pressable
-                      key={a.id}
-                      onPress={() => setVAgentId(a.id)}
-                      style={[styles.miniPill, vAgentId === a.id && styles.miniPillActive, WEB_CURSOR]}>
-                      <Text style={[styles.miniPillText, vAgentId === a.id && styles.miniPillTextActive]}>
-                        {a.nom_complet}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
+
+                {/* Étape 2 : Chef de zone responsable (dynamique selon la zone) */}
+                {vZoneId !== null && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={styles.inputLabel}>2. Chef de zone responsable *</Text>
+
+                    {loadingZoneChefs ? (
+                      <View style={styles.chefLoadingBox}>
+                        <ActivityIndicator size="small" color={UI.green} />
+                        <Text style={styles.modalBodyText}>
+                          Chargement des Chefs de zone rattachés...
+                        </Text>
+                      </View>
+                    ) : zoneChefs.length === 0 ? (
+                      <View style={styles.chefEmptyAlert}>
+                        <AlertTriangle size={16} color={UI.amberText} />
+                        <Text style={styles.chefEmptyAlertText}>
+                          {zoneChefsMessage ||
+                            "Aucun Chef de zone n'est actuellement affecté à cette zone. Veuillez choisir une autre zone ou affecter d'abord un Chef de zone."}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ gap: 8 }}>
+                        {zoneChefs.map((chef) => {
+                          const selected = vChefZoneId === chef.id;
+                          const initials = (chef.nom_complet || 'CZ')
+                            .split(' ')
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((part) => part[0]?.toUpperCase() || '')
+                            .join('');
+
+                          return (
+                            <Pressable
+                              key={chef.id}
+                              disabled={!chef.is_active}
+                              onPress={() => setVChefZoneId(chef.id)}
+                              style={[
+                                styles.chefCard,
+                                selected && styles.chefCardSelected,
+                                !chef.is_active && { opacity: 0.5 },
+                                WEB_CURSOR,
+                              ]}>
+                              {chef.photo_url ? (
+                                <Image
+                                  source={{ uri: chef.photo_url }}
+                                  style={styles.chefAvatarImg}
+                                  contentFit="cover"
+                                />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.chefAvatarFallback,
+                                    selected && { backgroundColor: UI.green },
+                                  ]}>
+                                  <Text
+                                    style={[
+                                      styles.chefAvatarText,
+                                      selected && { color: UI.white },
+                                    ]}>
+                                    {initials || 'CZ'}
+                                  </Text>
+                                </View>
+                              )}
+
+                              <View style={{ flex: 1, gap: 2 }}>
+                                <Text style={styles.chefName}>{chef.nom_complet}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <View
+                                    style={[
+                                      styles.chefStatusPill,
+                                      {
+                                        backgroundColor: chef.is_active ? UI.greenSoft : UI.dangerSoft,
+                                      },
+                                    ]}>
+                                    <Text
+                                      style={{
+                                        fontSize: 10,
+                                        fontWeight: '800',
+                                        color: chef.is_active ? UI.greenDark : UI.danger,
+                                      }}>
+                                      {chef.is_active ? 'Actif' : chef.statut || 'Inactif'}
+                                    </Text>
+                                  </View>
+                                  <Text style={styles.chefEmail} numberOfLines={1}>
+                                    {chef.email}
+                                  </Text>
+                                </View>
+                              </View>
+
+                              <View style={[styles.chefRadio, selected && styles.chefRadioSelected]}>
+                                {selected && <Check size={13} color={UI.white} strokeWidth={3} />}
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {/* Étape 3 : Agent responsable secondaire (facultatif — Agents mobiliers uniquement) */}
+                {secondaryMobilierAgents.length > 0 && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.inputLabel}>
+                      3. Agent mobilier secondaire (facultatif)
+                    </Text>
+                    <Text style={{ fontSize: 11, color: UI.muted }}>
+                      Affectation secondaire optionnelle — ne remplace jamais le Chef de zone responsable.
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+                      <Pressable
+                        onPress={() => setVAgentId(null)}
+                        style={[styles.miniPill, vAgentId === null && styles.miniPillActive, WEB_CURSOR]}>
+                        <Text style={[styles.miniPillText, vAgentId === null && styles.miniPillTextActive]}>
+                          Aucun
+                        </Text>
+                      </Pressable>
+                      {secondaryMobilierAgents.map((a) => (
+                        <Pressable
+                          key={a.id}
+                          onPress={() => setVAgentId(a.id)}
+                          style={[styles.miniPill, vAgentId === a.id && styles.miniPillActive, WEB_CURSOR]}>
+                          <Text style={[styles.miniPillText, vAgentId === a.id && styles.miniPillTextActive]}>
+                            {a.nom_complet}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </ScrollView>
             )}
 
             {visitActionModal?.mode === 'statut' && (
@@ -2804,16 +3022,30 @@ export function VisitesDemandesWorkspace({
               <Pressable onPress={() => setVisitActionModal(null)} style={[styles.btnSecondary, WEB_CURSOR]}>
                 <Text style={styles.btnSecondaryText}>Annuler</Text>
               </Pressable>
-              <Pressable
-                onPress={() => void executeVisitAction()}
-                disabled={Boolean(busyKey)}
-                style={[styles.btnPrimary, { flex: 1 }, WEB_CURSOR]}>
-                {busyKey?.startsWith('visit-') ? (
-                  <ActivityIndicator size="small" color={UI.white} />
-                ) : (
-                  <Text style={styles.btnPrimaryText}>Confirmer</Text>
-                )}
-              </Pressable>
+              {(() => {
+                const isZoneInvalid =
+                  visitActionModal?.mode === 'zone' &&
+                  (!vZoneId || !vChefZoneId || loadingZoneChefs);
+                const disabled = Boolean(busyKey) || isZoneInvalid;
+                return (
+                  <Pressable
+                    onPress={() => void executeVisitAction()}
+                    disabled={disabled}
+                    style={[
+                      styles.btnPrimary,
+                      { flex: 1, opacity: disabled ? 0.45 : 1 },
+                      WEB_CURSOR,
+                    ]}>
+                    {busyKey?.startsWith('visit-') ? (
+                      <ActivityIndicator size="small" color={UI.white} />
+                    ) : (
+                      <Text style={styles.btnPrimaryText}>
+                        {visitActionModal?.mode === 'zone' ? "Confirmer l'affectation" : 'Confirmer'}
+                      </Text>
+                    )}
+                  </Pressable>
+                );
+              })()}
             </View>
           </View>
         </View>
@@ -3522,4 +3754,93 @@ const styles = StyleSheet.create({
   timelineDate: { fontSize: 11, color: UI.muted, fontWeight: '600' },
   timelineActor: { fontSize: 12, color: UI.greenDark, fontWeight: '700' },
   timelineDetail: { fontSize: 12, color: UI.textSecondary },
+  chefLoadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: UI.surfaceSoft,
+    borderWidth: 1,
+    borderColor: UI.border,
+  },
+  chefEmptyAlert: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  chefEmptyAlertText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: UI.amberText,
+  },
+  chefCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: UI.border,
+    backgroundColor: UI.white,
+  },
+  chefCardSelected: {
+    borderColor: UI.green,
+    backgroundColor: UI.greenSoft,
+  },
+  chefAvatarImg: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: UI.slateSoft,
+  },
+  chefAvatarFallback: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: UI.slateSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chefAvatarText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: UI.text,
+  },
+  chefName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: UI.text,
+  },
+  chefEmail: {
+    fontSize: 11,
+    color: UI.muted,
+    flexShrink: 1,
+  },
+  chefStatusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  chefRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: UI.border,
+    backgroundColor: UI.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chefRadioSelected: {
+    borderColor: UI.green,
+    backgroundColor: UI.green,
+  },
 });

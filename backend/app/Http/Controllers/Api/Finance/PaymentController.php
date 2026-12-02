@@ -81,6 +81,24 @@ class PaymentController extends Controller
             ], 403);
         }
 
+        if ($validated['type_operation'] === 'visite' && ! empty($validated['entity_id'])) {
+            $existingVisit = Visite_client::findForUserAndProperty((int) $user->id, (int) $validated['entity_id']);
+            if ($existingVisit) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'VISIT_ALREADY_EXISTS',
+                    'message' => Visite_client::DUPLICATE_VISIT_MESSAGE,
+                    'data' => [
+                        'existing_visit' => [
+                            'id' => $existingVisit->id,
+                            'status' => $existingVisit->status,
+                            'scheduled_date' => $existingVisit->scheduled_date,
+                        ],
+                    ],
+                ], 409);
+            }
+        }
+
         // Détermination du tarif officiel côté serveur (Server-Side Price Authority depuis BDD)
         $tarifs = $this->settings->getTarifs();
         $montant = match ($validated['type_operation']) {

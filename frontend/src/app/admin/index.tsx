@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -76,10 +76,19 @@ export default function AdminDashboardScreen() {
 }
 
 function StandardAdminDashboard() {
+  const { tab: tabParam, visiteId: visiteIdParam } = useLocalSearchParams<{
+    tab?: string;
+    visiteId?: string;
+  }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { contentMaxWidth, horizontalPadding } = useResponsive();
   const { isAdminStaff, isSuperAdmin, hasAnyRole } = useAuth();
+
+  const initialVisiteId = useMemo(() => {
+    const parsed = Number(visiteIdParam);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [visiteIdParam]);
 
   const tabs = useMemo(() => {
     const canKyc = hasAnyRole(['Super Admin Principal', 'Super Admin Technique', 'Secrétaire', 'Admin']);
@@ -101,7 +110,18 @@ function StandardAdminDashboard() {
     return list;
   }, [hasAnyRole, isSuperAdmin]);
 
-  const [activeTab, setActiveTab] = useState<AdminTabKey>('metrics');
+  const resolvedInitialTab: AdminTabKey =
+    tabParam === 'visites' ||
+    tabParam === 'demandes' ||
+    tabParam === 'moderation' ||
+    tabParam === 'demasquages' ||
+    tabParam === 'metrics'
+      ? (tabParam as AdminTabKey)
+      : initialVisiteId
+      ? 'visites'
+      : 'metrics';
+
+  const [activeTab, setActiveTab] = useState<AdminTabKey>(resolvedInitialTab);
   const [charteModalVisible, setCharteModalVisible] = useState(false);
   const [charteMsg, setCharteMsg] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
@@ -203,7 +223,12 @@ function StandardAdminDashboard() {
         {activeTab === 'catalogue' && (
           <SuperAdminPostsSection onOpenPublish={() => setActiveTab('publish')} />
         )}
-        {activeTab === 'visites' && <VisitesOpsSection onCharteRequired={handleCharteRequired} />}
+        {activeTab === 'visites' && (
+          <VisitesOpsSection
+            onCharteRequired={handleCharteRequired}
+            initialVisiteId={initialVisiteId}
+          />
+        )}
         {activeTab === 'demandes' && <DemandesMatchingSection onCharteRequired={handleCharteRequired} />}
         {activeTab === 'demasquages' && <DemasquagesSection onCharteRequired={handleCharteRequired} />}
         {activeTab === 'kyc' && <AgentsKycSection onCharteRequired={handleCharteRequired} />}

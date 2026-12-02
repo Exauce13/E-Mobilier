@@ -110,7 +110,7 @@ class SuperAdminDashboardTest extends TestCase
             'status' => 'published',
         ]);
 
-        Proprietes::create([
+        $propPending = Proprietes::create([
             'user_id' => $this->client->id,
             'zone_id' => $zone->id,
             'type' => 'parcelle',
@@ -148,7 +148,7 @@ class SuperAdminDashboardTest extends TestCase
 
         Visite_client::create([
             'client_id' => $this->client->id,
-            'property_id' => $propPub->id,
+            'property_id' => $propPending->id,
             'zone_id' => $zone->id,
             'scheduled_date' => now()->subDay(),
             'status' => 'completed',

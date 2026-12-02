@@ -72,12 +72,10 @@ export function LandingShowcase({ onOpenLogin, onOpenRegister }: LandingShowcase
 
   const [liveProperties, setLiveProperties] = useState<PropertyItem[]>([]);
   const [loadingProps, setLoadingProps] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
-      setLoadError(null);
       const [favs, res] = await Promise.all([
         favoritesStorage.getAll(),
         proprietesApi.getFeed({ per_page: 9 }),
@@ -91,7 +89,6 @@ export function LandingShowcase({ onOpenLogin, onOpenRegister }: LandingShowcase
         );
       } else {
         setLiveProperties([]);
-        setLoadError(res.message || 'Impossible de charger les annonces.');
       }
       setLoadingProps(false);
     };
@@ -533,10 +530,12 @@ export function LandingShowcase({ onOpenLogin, onOpenRegister }: LandingShowcase
                 { backgroundColor: theme.cardBackground, borderColor: theme.cardBorder, alignItems: 'center' },
               ]}>
               <Text style={[styles.stepTitle, { color: theme.text }]}>
-                {loadError ? 'Catalogue momentanément indisponible' : 'Aucun bien disponible pour cette catégorie'}
+                {selectedCategory === 'tous'
+                  ? 'Aucun bien disponible pour le moment'
+                  : 'Aucun bien disponible pour cette catégorie'}
               </Text>
               <Text style={[styles.stepDesc, { color: theme.textSecondary, textAlign: 'center' }]}>
-                {loadError || 'Consultez l’ensemble des offres ou revenez bientôt.'}
+                Consultez l’ensemble des offres ou revenez bientôt.
               </Text>
             </View>
           ) : (

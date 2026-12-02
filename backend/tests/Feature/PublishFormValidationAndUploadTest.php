@@ -131,15 +131,24 @@ class PublishFormValidationAndUploadTest extends TestCase
         $badPdfAsPhoto->assertStatus(422)
             ->assertJsonValidationErrors(['photos.0']);
 
-        // 4. Photo dépassant la taille maximale (13 Mo > 12 Mo)
+        // 4. Tailles photos : 2 Mo, 10 Mo, 20 Mo acceptées ; > 20 Mo (21 Mo) refusée
+        foreach ([2048, 10240, 20480] as $sizeKb) {
+            $okSize = $this->actingAs($this->admin, 'sanctum')
+                ->post('/api/proprietes', $this->validPayload([
+                    'photos' => [UploadedFile::fake()->create("photo_{$sizeKb}kb.jpg", $sizeKb, 'image/jpeg')],
+                ]), ['Accept' => 'application/json']);
+            $okSize->assertStatus(201);
+            $this->assertCount(1, $okSize->json('data.propriete.media'));
+        }
+
         $tooBig = $this->actingAs($this->client, 'sanctum')
             ->post('/api/proprietes', $this->validPayload([
-                'photos' => [UploadedFile::fake()->create('huge.jpg', 13000, 'image/jpeg')],
+                'photos' => [UploadedFile::fake()->create('huge_21mb.jpg', 21504, 'image/jpeg')],
             ]), ['Accept' => 'application/json']);
         $tooBig->assertStatus(422)
             ->assertJsonValidationErrors(['photos.0']);
         $tooBigErrors = $tooBig->json('errors');
-        $this->assertStringContainsString('12 Mo', (string) ($tooBigErrors['photos.0'][0] ?? ''));
+        $this->assertStringContainsString('20 Mo', (string) ($tooBigErrors['photos.0'][0] ?? ''));
 
         // 5. Simulation erreur PHP UPLOAD_ERR_INI_SIZE : le message français explicite remplace "The photos.0 failed to upload."
         $tmpFile = tempnam(sys_get_temp_dir(), 'emob_');
@@ -177,25 +186,136 @@ class PublishFormValidationAndUploadTest extends TestCase
     }
 
     /**
-     * Tests Avance :
-     * - entier positif accepté (0, 3, 12)
-     * - lettres, négatif, décimal, caractères spéciaux refusés (422).
+     * Tests Vidéos :
+     * - 10 Mo, 30 Mo, 50 Mo acceptées, stockées sur disque public et affichées dans la fiche détail
+     * - > 50 Mo (51 Mo) refusée (422) avec message explicite "50 Mo".
+     */
+    public function test_videos_up_to_50mb_accepted_and_over_50mb_rejected(): void
+    {
+        foreach ([10240, 30720, 51200] as $sizeKb) {
+            $payload = $this->validPayload([
+                'videos' => [UploadedFile::fake()->create("visite_{$sizeKb}kb.mp4", $sizeKb, 'video/mp4')],
+            ]);
+            unset($payload['photos']);
+
+            $res = $this->actingAs($this->admin, 'sanctum')
+                ->post('/api/proprietes', $payload, ['Accept' => 'application/json']);
+
+            $res->assertStatus(201);
+            $propId = $res->json('data.propriete.id');
+            $media = $res->json('data.propriete.media');
+            $this->assertCount(1, $media);
+            $this->assertEquals('video', $media[0]['media_type']);
+
+            $relPath = preg_replace('#^/?storage/#', '', (string) parse_url($media[0]['media_url'], PHP_URL_PATH));
+            $this->publicDisk()->assertExists($relPath);
+
+            // Vérification dans les détails du bien
+            $detail = $this->getJson("/api/proprietes/{$propId}");
+            $detail->assertStatus(200);
+            $this->assertEquals('video', $detail->json('data.media.0.media_type'));
+        }
+
+        // Vidéo > 50 Mo (51 Mo = 52224 Ko) -> refusée 422
+        $overPayload = $this->validPayload([
+            'videos' => [UploadedFile::fake()->create('trop_grosse_51mb.mp4', 52224, 'video/mp4')],
+        ]);
+        unset($overPayload['photos']);
+
+        $tooBigVideo = $this->actingAs($this->client, 'sanctum')
+            ->post('/api/proprietes', $overPayload, ['Accept' => 'application/json']);
+        $tooBigVideo->assertStatus(422)
+            ->assertJsonValidationErrors(['videos.0']);
+        $errs = $tooBigVideo->json('errors');
+        $this->assertStringContainsString('50 Mo', (string) ($errs['videos.0'][0] ?? ''));
+    }
+
+    /**
+     * Test global : publication complète avec avance de 3 mois + plusieurs photos + au moins une vidéo.
+     */
+    public function test_global_publication_with_3_months_avance_multiple_photos_and_video(): void
+    {
+        $res = $this->actingAs($this->admin, 'sanctum')
+            ->post('/api/proprietes', $this->validPayload([
+                'type' => 'maison',
+                'transaction_type' => 'location',
+                'commune' => 'Cotonou',
+                'arrondissement' => '12',
+                'quartier' => 'Camp Adagbè 2',
+                'avance_mois' => '3',
+                'rental_duration_min' => '12',
+                'prix' => 175000,
+                'photos' => [
+                    UploadedFile::fake()->create('ext_2mb.jpg', 2048, 'image/jpeg'),
+                    UploadedFile::fake()->create('salon_10mb.png', 10240, 'image/png'),
+                    UploadedFile::fake()->create('cour_5mb.webp', 5120, 'image/webp'),
+                ],
+                'videos' => [
+                    UploadedFile::fake()->create('tour_15mb.mp4', 15360, 'video/mp4'),
+                ],
+            ]), ['Accept' => 'application/json']);
+
+        $res->assertStatus(201)
+            ->assertJsonPath('data.propriete.avance_mois', 3);
+
+        $propId = $res->json('data.propriete.id');
+        $savedMedia = $res->json('data.propriete.media');
+        $this->assertCount(4, $savedMedia);
+
+        $images = collect($savedMedia)->where('media_type', 'image')->values();
+        $videos = collect($savedMedia)->where('media_type', 'video')->values();
+        $this->assertCount(3, $images);
+        $this->assertCount(1, $videos);
+
+        foreach ($savedMedia as $m) {
+            $relPath = preg_replace('#^/?storage/#', '', (string) parse_url($m['media_url'], PHP_URL_PATH));
+            $this->publicDisk()->assertExists($relPath);
+        }
+
+        // Tous les fichiers sont accessibles depuis la fiche détaillée du bien
+        $detail = $this->getJson("/api/proprietes/{$propId}");
+        $detail->assertStatus(200)
+            ->assertJsonPath('data.avance_mois', 3);
+        $this->assertCount(4, $detail->json('data.media'));
+    }
+
+    /**
+     * Tests Avance (1 à 12 mois strictement) :
+     * - 1, 3, 6, 12 mois -> acceptés et enregistrés en nombre de mois
+     * - 13, 0, -2, 2.5, ABC -> refusés (422)
+     * - Parcelle en location : facultatif si omis, mais soumis à 1-12 si renseigné.
      */
     public function test_avance_validation_rules(): void
     {
-        foreach (['0', '3', '12'] as $validAvance) {
+        foreach (['1', '3', '6', '12'] as $validAvance) {
             $res = $this->actingAs($this->client, 'sanctum')
                 ->post('/api/proprietes', $this->validPayload(['avance_mois' => $validAvance]), ['Accept' => 'application/json']);
             $res->assertStatus(201);
-            $this->assertEquals((int) $validAvance, $res->json('data.propriete.avance_mois'));
+            $this->assertSame((int) $validAvance, $res->json('data.propriete.avance_mois'));
         }
 
-        foreach (['trois', '3 mois', '-2', '2.5', '3,5', '3@', '+3'] as $invalidAvance) {
+        foreach (['13', '0', '-2', '2.5', 'ABC', '3 mois', '3@', '+3'] as $invalidAvance) {
             $res = $this->actingAs($this->client, 'sanctum')
                 ->post('/api/proprietes', $this->validPayload(['avance_mois' => $invalidAvance]), ['Accept' => 'application/json']);
             $res->assertStatus(422)
                 ->assertJsonValidationErrors(['avance_mois']);
         }
+
+        // Parcelle en location : avance facultative si non renseignée, mais 0 ou 13 refusés si renseignés
+        $parcelleNoAvance = $this->validPayload(['type' => 'parcelle', 'transaction_type' => 'location']);
+        unset($parcelleNoAvance['avance_mois']);
+        $this->actingAs($this->client, 'sanctum')
+            ->post('/api/proprietes', $parcelleNoAvance, ['Accept' => 'application/json'])
+            ->assertStatus(201);
+
+        $this->actingAs($this->client, 'sanctum')
+            ->post('/api/proprietes', $this->validPayload([
+                'type' => 'parcelle',
+                'transaction_type' => 'location',
+                'avance_mois' => '13',
+            ]), ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['avance_mois']);
     }
 
     /**
@@ -305,15 +425,16 @@ class PublishFormValidationAndUploadTest extends TestCase
             ]), ['Accept' => 'application/json'])
             ->assertStatus(201);
 
-        // 3. Parcelle en location (sans document)
+        // 3. Parcelle en location (sans document, avance facultative omise)
+        $parcelleLocPayload = $this->validPayload([
+            'type' => 'parcelle',
+            'transaction_type' => 'location',
+            'rental_duration_min' => '24',
+            'prix' => 75000,
+        ]);
+        unset($parcelleLocPayload['avance_mois']);
         $this->actingAs($this->client, 'sanctum')
-            ->post('/api/proprietes', $this->validPayload([
-                'type' => 'parcelle',
-                'transaction_type' => 'location',
-                'avance_mois' => '0',
-                'rental_duration_min' => '24',
-                'prix' => 75000,
-            ]), ['Accept' => 'application/json'])
+            ->post('/api/proprietes', $parcelleLocPayload, ['Accept' => 'application/json'])
             ->assertStatus(201);
 
         // 4. Parcelle en vente (sans document)

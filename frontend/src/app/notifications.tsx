@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -101,6 +102,18 @@ export default function NotificationsScreen() {
     }
   };
 
+  const handleOpenNotificationAction = async (item: NotificationInterneItem) => {
+    if (!item.lu) {
+      await notificationsApi.markRead(item.id);
+      setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, lu: true } : n)));
+      await refreshUnreadCount();
+    }
+    const actionUrl = typeof item.data?.action_url === 'string' ? item.data.action_url : null;
+    if (actionUrl) {
+      router.push(actionUrl as any);
+    }
+  };
+
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScreenHeader
@@ -178,26 +191,42 @@ export default function NotificationsScreen() {
               </View>
             </View>
           }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => !item.lu && handleMarkRead(item.id)}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: item.lu ? theme.cardBackground : theme.primaryLight,
-                  borderColor: item.lu ? theme.cardBorder : theme.primary,
-                },
-              ]}>
-              <View style={styles.cardTop}>
-                <Text style={[styles.title, { color: theme.text }]}>{item.titre}</Text>
-                {!item.lu && <View style={styles.unreadDot} />}
-              </View>
-              <Text style={[styles.msg, { color: theme.textSecondary }]}>{item.message}</Text>
-              <Text style={[styles.date, { color: theme.textSecondary }]}>
-                {new Date(item.created_at).toLocaleString('fr-FR')} • {item.type}
-              </Text>
-            </Pressable>
-          )}
+          renderItem={({ item }) => {
+            const actionUrl = typeof item.data?.action_url === 'string' ? item.data.action_url : null;
+            const actionLabel =
+              typeof item.data?.action_label === 'string'
+                ? item.data.action_label
+                : 'Consulter la demande';
+            return (
+              <Pressable
+                onPress={() => !item.lu && handleMarkRead(item.id)}
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: item.lu ? theme.cardBackground : theme.primaryLight,
+                    borderColor: item.lu ? theme.cardBorder : theme.primary,
+                  },
+                ]}>
+                <View style={styles.cardTop}>
+                  <Text style={[styles.title, { color: theme.text }]}>{item.titre}</Text>
+                  {!item.lu && <View style={styles.unreadDot} />}
+                </View>
+                <Text style={[styles.msg, { color: theme.textSecondary }]}>{item.message}</Text>
+                <View style={styles.cardFooter}>
+                  <Text style={[styles.date, { color: theme.textSecondary }]}>
+                    {new Date(item.created_at).toLocaleString('fr-FR')} • {item.type}
+                  </Text>
+                  {actionUrl ? (
+                    <Pressable
+                      onPress={() => void handleOpenNotificationAction(item)}
+                      style={[styles.actionBtn, { backgroundColor: theme.primary }]}>
+                      <Text style={styles.actionBtnText}>{actionLabel}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          }}
           ListFooterComponent={
             page < lastPage ? (
               <Pressable
@@ -247,7 +276,25 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '800', flex: 1 },
   unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#EF4444' },
   msg: { fontSize: 13, lineHeight: 19 },
-  date: { fontSize: 11, marginTop: 4 },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+    marginTop: 6,
+  },
+  date: { fontSize: 11 },
+  actionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  actionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   empty: { alignItems: 'center', marginTop: 48 },
   gate: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 28, gap: 12 },
   gateTitle: { fontSize: 18, fontWeight: '800' },
