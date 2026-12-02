@@ -33,6 +33,10 @@ export interface PropertyItem {
     eauElectricite?: string;
     accessibilite?: string;
     avanceMois?: number;
+    rentalPeriod?: string;
+    rentalDurationMin?: number;
+    rentalConditions?: string;
+    parcelleUsage?: string;
     isNegotiable?: boolean;
   };
   unlockFee: number;
@@ -77,6 +81,34 @@ export function resolveStorageUrl(rawUrl: string | undefined | null, storageBase
   return `${storageBaseUrl}${normalized}`;
 }
 
+export function formatRentalPeriodSuffix(period?: string | null): string {
+  switch (period) {
+    case 'trimestriel':
+      return '/trimestre';
+    case 'semestriel':
+      return '/semestre';
+    case 'annuel':
+      return '/an';
+    case 'mensuel':
+    default:
+      return '/mois';
+  }
+}
+
+export function formatRentalPeriodLabel(period?: string | null): string {
+  switch (period) {
+    case 'trimestriel':
+      return 'Trimestriel';
+    case 'semestriel':
+      return 'Semestriel';
+    case 'annuel':
+      return 'Annuel';
+    case 'mensuel':
+    default:
+      return 'Mensuel';
+  }
+}
+
 export function mapBackendPropertyToItem(
   prop: BackendProperty,
   storageBaseUrl: string,
@@ -85,7 +117,7 @@ export function mapBackendPropertyToItem(
 ): PropertyItem {
   const priceNum = Number(prop.prix) || 0;
   const isLocation = prop.transaction_type === 'location';
-  const periodLabel = isLocation ? '/mois' : '';
+  const periodLabel = isLocation ? formatRentalPeriodSuffix(prop.rental_period) : '';
   const typeLabel =
     prop.type === 'parcelle'
       ? 'Parcelle'
@@ -104,6 +136,9 @@ export function mapBackendPropertyToItem(
   if (prop.surface && Number(prop.surface) > 0) {
     tags.push(`${Math.round(Number(prop.surface))} m²`);
   }
+  if (prop.parcelle_usage) {
+    tags.push(prop.parcelle_usage);
+  }
   if (prop.eau_courant) {
     tags.push(prop.eau_courant);
   }
@@ -112,6 +147,9 @@ export function mapBackendPropertyToItem(
   }
   if (isLocation && prop.avance_mois) {
     tags.push(`Avance ${prop.avance_mois} mois`);
+  }
+  if (isLocation && prop.rental_duration_min) {
+    tags.push(`Min. ${prop.rental_duration_min} mois`);
   }
 
   const firstImageMedia = prop.media?.find((m) => m.media_type !== 'video');
@@ -144,6 +182,10 @@ export function mapBackendPropertyToItem(
       eauElectricite: prop.eau_courant ?? undefined,
       accessibilite: prop.accessibilite ?? undefined,
       avanceMois: prop.avance_mois ?? undefined,
+      rentalPeriod: prop.rental_period ?? undefined,
+      rentalDurationMin: prop.rental_duration_min ?? undefined,
+      rentalConditions: prop.rental_conditions ?? undefined,
+      parcelleUsage: prop.parcelle_usage ?? undefined,
       isNegotiable: prop.is_negotiable ?? false,
     },
     unlockFee,

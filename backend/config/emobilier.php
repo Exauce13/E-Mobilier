@@ -66,6 +66,28 @@ return [
     'admin_2fa_otp_ttl_minutes' => (int) env('ADMIN_2FA_OTP_TTL_MINUTES', 5),
     'admin_2fa_max_otp_attempts' => (int) env('ADMIN_2FA_MAX_OTP_ATTEMPTS', 3),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Rate Limiting des Connexions (Échecs d'authentification + Anti-Flood HTTP)
+    |--------------------------------------------------------------------------
+    |
+    | Seules les tentatives échouées incrémentent le compteur de verrouillage
+    | (remis à zéro dès qu'une connexion réussit). Le plafond HTTP protège en
+    | amont contre le flood brut sans bloquer les connexions légitimes.
+    |
+    */
+    'auth_rate_limit' => [
+        'regular_max_failed_attempts' => (int) env('AUTH_REGULAR_MAX_ATTEMPTS', 5),
+        'regular_decay_seconds' => (int) env('AUTH_REGULAR_DECAY_SECONDS', 60),
+        'regular_http_per_minute' => (int) env('AUTH_REGULAR_HTTP_PER_MINUTE', 30),
+
+        'super_admin_max_failed_attempts' => (int) env('AUTH_SUPER_ADMIN_MAX_ATTEMPTS', 5),
+        'super_admin_decay_seconds' => (int) env('AUTH_SUPER_ADMIN_DECAY_SECONDS', 300),
+        'super_admin_http_per_minute' => (int) env('AUTH_SUPER_ADMIN_HTTP_PER_MINUTE', 20),
+
+        'otp_http_per_minute' => (int) env('AUTH_OTP_HTTP_PER_MINUTE', 15),
+    ],
+
     'tarifs_officiels' => [
         'visite' => 500,
         'deblocage_coordonnees' => 50,

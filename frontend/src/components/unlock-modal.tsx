@@ -28,7 +28,7 @@ export function UnlockModal({
 }: UnlockModalProps) {
   const theme = useTheme();
   const { isAuthenticated, openAuthModal } = useAuth();
-  const { tarifs } = usePlatformConfig();
+  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -40,6 +40,10 @@ export function UnlockModal({
 
   const handleStartUnlock = () => {
     setErrorMsg(null);
+    if (!paymentsEnabled) {
+      setErrorMsg(paymentsDisabledMessage);
+      return;
+    }
     if (!isAuthenticated) {
       onClose();
       openAuthModal('login');
@@ -66,7 +70,16 @@ export function UnlockModal({
               {property.title}
             </Text>
 
-            {property.isUnlocked ? (
+            {!paymentsEnabled ? (
+              <View style={[styles.infoBox, { backgroundColor: '#FFFBEB' }]}>
+                <Text style={[styles.infoTitle, { color: '#92400E' }]}>
+                  Paiements temporairement indisponibles
+                </Text>
+                <Text style={[styles.infoDesc, { color: '#78350F' }]}>
+                  {paymentsDisabledMessage} Vous pouvez consulter la fiche détaillée du bien sans paiement.
+                </Text>
+              </View>
+            ) : property.isUnlocked ? (
               <View style={[styles.infoBox, { backgroundColor: theme.badgeGreenBg }]}>
                 <Text style={[styles.infoTitle, { color: theme.badgeGreenText }]}>
                   Accès complet actif
@@ -99,7 +112,7 @@ export function UnlockModal({
             )}
 
             <View style={styles.actions}>
-              {!property.isUnlocked ? (
+              {paymentsEnabled && !property.isUnlocked ? (
                 <Pressable
                   onPress={handleStartUnlock}
                   style={[styles.primaryBtn, { backgroundColor: theme.primary }]}>
@@ -128,23 +141,25 @@ export function UnlockModal({
         </Pressable>
       </Modal>
 
-      <KkiapayCheckoutModal
-        visible={checkoutOpen}
-        operationType="deblocage_coordonnees"
-        entityId={property.backendId ?? null}
-        title={`Déblocage Bien #${property.id}`}
-        description={`Déblocage unique des coordonnées et documents du bien (${feeFullLabel}).`}
-        onClose={() => setCheckoutOpen(false)}
-        onSuccess={async ({ transactionId, internalReference }) => {
-          const idToUnlock = property.backendId ?? property.id;
-          const res = await proprietesApi.unlockDetails(idToUnlock, transactionId, internalReference);
-          if (!res.success) {
-            throw new Error(res.message || 'Échec du déblocage côté serveur.');
-          }
-          setCheckoutOpen(false);
-          onConfirmUnlock(property, res.data);
-        }}
-      />
+      {paymentsEnabled && (
+        <KkiapayCheckoutModal
+          visible={checkoutOpen}
+          operationType="deblocage_coordonnees"
+          entityId={property.backendId ?? null}
+          title={`Déblocage Bien #${property.id}`}
+          description={`Déblocage unique des coordonnées et documents du bien (${feeFullLabel}).`}
+          onClose={() => setCheckoutOpen(false)}
+          onSuccess={async ({ transactionId, internalReference }) => {
+            const idToUnlock = property.backendId ?? property.id;
+            const res = await proprietesApi.unlockDetails(idToUnlock, transactionId, internalReference);
+            if (!res.success) {
+              throw new Error(res.message || 'Échec du déblocage côté serveur.');
+            }
+            setCheckoutOpen(false);
+            onConfirmUnlock(property, res.data);
+          }}
+        />
+      )}
     </>
   );
 }

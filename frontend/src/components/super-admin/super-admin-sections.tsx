@@ -18,7 +18,7 @@ import {
 
 import { useAuth } from '@/context/auth-context';
 import { usePlatformConfig } from '@/context/platform-config-context';
-import { adminApi, authApi, financeApi, getStorageBaseUrl } from '@/services/api';
+import { adminApi, authApi, financeApi, getStorageBaseUrl, propertyDocumentsApi } from '@/services/api';
 import type {
   AuditLogItem,
   BackendProperty,
@@ -55,6 +55,7 @@ export const SA_COLORS = {
 export type SuperAdminPageKey =
   | 'dashboard'
   | 'finance'
+  | 'publish'
   | 'moderation'
   | 'visites'
   | 'demasquages'
@@ -346,7 +347,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function SuperAdminFinanceSection() {
-  const { tarifs } = usePlatformConfig();
+  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'ledger' | 'webhooks' | 'notifs'>('ledger');
   const [dashboard, setDashboard] = useState<any>(null);
@@ -605,16 +606,28 @@ export function SuperAdminFinanceSection() {
           </Text>
         </View>
         <View style={styles.rowWrap}>
-          <Pressable
-            onPress={() => {
-              setPendingRetraitId(null);
-              setDevOtpHint(null);
-              setOtpCode('');
-              setRetraitModalOpen(true);
-            }}
-            style={styles.primaryBtn}>
-            <Text style={styles.primaryBtnText}>+ Initier un retrait OTP</Text>
-          </Pressable>
+          {!paymentsEnabled ? (
+            <View
+              style={[
+                styles.amberPill,
+                { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+              ]}>
+              <Text style={styles.amberPillText}>
+                Retraits suspendus — {paymentsDisabledMessage}
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => {
+                setPendingRetraitId(null);
+                setDevOtpHint(null);
+                setOtpCode('');
+                setRetraitModalOpen(true);
+              }}
+              style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>+ Initier un retrait OTP</Text>
+            </Pressable>
+          )}
           <Pressable onPress={handleExportLedger} style={styles.softGreenBtn}>
             <Text style={styles.softGreenBtnText}>Exporter Grand Livre</Text>
           </Pressable>
@@ -1014,9 +1027,13 @@ export function SuperAdminFinanceSection() {
 /* ============================================================================
  * 3. POSTS CLIENTS & AGENTS IMMOBILIERS (MODÉRATION + VUE COMPLÈTE)
  * ========================================================================== */
-export function SuperAdminPostsSection() {
+export function SuperAdminPostsSection({
+  onOpenPublish,
+}: {
+  onOpenPublish?: () => void;
+} = {}) {
   const storageBaseUrl = getStorageBaseUrl();
-  const [authorRole, setAuthorRole] = useState<'all' | 'client' | 'agent'>('all');
+  const [authorRole, setAuthorRole] = useState<'all' | 'client' | 'agent' | 'staff'>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [posts, setPosts] = useState<BackendProperty[]>([]);
@@ -1088,9 +1105,21 @@ export function SuperAdminPostsSection() {
     setDocsModal({ propertyId: id, docs });
   };
 
-  const isAgentAuthor = (p: any) => {
+  const resolveAuthorRoleLabel = (p: any): { label: string; isStaff: boolean; isAgent: boolean } => {
+    if (p?.author_role) {
+      const r = String(p.author_role);
+      const isStaff = ['Super Admin Principal', 'Super Admin Technique', 'Secrétaire', 'Responsable de zone', 'Admin'].includes(r);
+      const isAgent = r === 'Agent mobilier';
+      return { label: isAgent ? 'Agent Immobilier' : r, isStaff, isAgent };
+    }
     const roles: any[] = p?.user?.roles || [];
-    return roles.some((r) => (typeof r === 'string' ? r : r?.name) === 'Agent mobilier');
+    const roleNames = roles.map((r) => (typeof r === 'string' ? r : r?.name)).filter(Boolean);
+    const staffRole = roleNames.find((n) =>
+      ['Super Admin Principal', 'Super Admin Technique', 'Secrétaire', 'Responsable de zone', 'Admin'].includes(n)
+    );
+    if (staffRole) return { label: staffRole, isStaff: true, isAgent: false };
+    if (roleNames.includes('Agent mobilier')) return { label: 'Agent Immobilier', isStaff: false, isAgent: true };
+    return { label: 'Client Propriétaire', isStaff: false, isAgent: false };
   };
 
   return (
@@ -1104,6 +1133,7 @@ export function SuperAdminPostsSection() {
                 { k: 'all', l: 'Tous les posts' },
                 { k: 'client', l: 'Posts Clients' },
                 { k: 'agent', l: 'Posts Agents Immobiliers' },
+                { k: 'staff', l: 'Posts Équipe / Admin' },
               ] as const
             ).map((item) => (
               <Pressable
@@ -1116,6 +1146,11 @@ export function SuperAdminPostsSection() {
               </Pressable>
             ))}
           </View>
+          <Pressable
+            onPress={() => (onOpenPublish ? onOpenPublish() : router.push('/publish' as any))}
+            style={styles.primaryBtnSmall}>
+            <Text style={styles.primaryBtnText}>+ Publier un bien</Text>
+          </Pressable>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -1155,25 +1190,40 @@ export function SuperAdminPostsSection() {
         </View>
       ) : (
         posts.map((p) => {
-          const agent = isAgentAuthor(p);
+          const roleInfo = resolveAuthorRoleLabel(p);
           const authorName = p.user
             ? `${p.user.prenom ?? ''} ${p.user.name ?? ''}`.trim() || `User #${p.user_id}`
             : `User #${p.user_id}`;
           const isPending = p.status === 'pending' || p.status === 'pending_payment';
+          const displayDate = p.published_at || p.created_at;
 
           return (
             <View key={p.id} style={styles.card}>
               <View style={styles.spaceBetweenRow}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.rowWrap}>
-                    <View style={agent ? styles.greenPill : styles.slatePill}>
-                      <Text style={agent ? styles.greenPillText : styles.slatePillText}>
-                        {agent ? 'Agent Immobilier' : 'Client Propriétaire'}
+                    <View
+                      style={
+                        roleInfo.isStaff
+                          ? styles.amberPill
+                          : roleInfo.isAgent
+                          ? styles.greenPill
+                          : styles.slatePill
+                      }>
+                      <Text
+                        style={
+                          roleInfo.isStaff
+                            ? styles.amberPillText
+                            : roleInfo.isAgent
+                            ? styles.greenPillText
+                            : styles.slatePillText
+                        }>
+                        {roleInfo.label}
                       </Text>
                     </View>
                     <Text style={styles.rowSub}>{authorName}</Text>
-                    {p.created_at ? (
-                      <Text style={styles.rowSub}>• {new Date(p.created_at).toLocaleDateString('fr-FR')}</Text>
+                    {displayDate ? (
+                      <Text style={styles.rowSub}>• {new Date(displayDate).toLocaleDateString('fr-FR')}</Text>
                     ) : null}
                   </View>
 
@@ -1272,16 +1322,28 @@ export function SuperAdminPostsSection() {
               Documents justificatifs — Bien #{docsModal?.propertyId}
             </Text>
             {(docsModal?.docs || []).map((doc) => {
-              const url = resolveStorageUrl(doc.url_consultation || doc.document_url, storageBaseUrl);
               return (
                 <Pressable
                   key={doc.id}
-                  onPress={() => url && void WebBrowser.openBrowserAsync(url)}
+                  onPress={async () => {
+                    if (!docsModal) return;
+                    const res = await propertyDocumentsApi.openSecureDocument(
+                      docsModal.propertyId,
+                      doc.id,
+                      { inline: true, fileName: doc.original_name || doc.nom }
+                    );
+                    if (!res.success) {
+                      showFeedback('Document', res.message || "Impossible d'ouvrir ce document.");
+                    }
+                  }}
                   style={styles.quickActionCard}>
                   <Text style={styles.rowBold}>
-                    {(doc.type || doc.document_type || 'Document').replace(/_/g, ' ').toUpperCase()}
+                    {doc.document_label ||
+                      (doc.type || doc.document_type || 'Document').replace(/_/g, ' ').toUpperCase()}
                   </Text>
-                  <Text style={styles.greenLink}>{doc.nom || 'Ouvrir le fichier →'}</Text>
+                  <Text style={styles.greenLink}>
+                    {doc.original_name || doc.nom || 'Ouvrir le fichier →'}
+                  </Text>
                 </Pressable>
               );
             })}

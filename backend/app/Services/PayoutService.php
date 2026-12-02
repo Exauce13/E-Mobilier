@@ -30,6 +30,10 @@ class PayoutService
      */
     public function initierRetrait(User $user, float $montant, string $typeCompte = 'mobile_money'): array
     {
+        if (! config('payments.enabled', false)) {
+            throw new Exception((string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'));
+        }
+
         if (! $user->isFinancialOwner()) {
             throw new Exception("Action non autorisée : Seul M. Justin MAGNIDE peut ordonner un retrait.");
         }
@@ -112,6 +116,10 @@ class PayoutService
      */
     public function confirmerOtpEtExecuter(Retrait $retrait, string $codeOtp): array
     {
+        if (! config('payments.enabled', false)) {
+            throw new Exception((string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'));
+        }
+
         if ($retrait->statut !== 'en_attente_otp') {
             throw new Exception("Cette demande de retrait n'est plus en attente d'OTP (statut : {$retrait->statut}).");
         }

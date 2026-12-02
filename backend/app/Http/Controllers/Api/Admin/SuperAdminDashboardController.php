@@ -28,6 +28,57 @@ class SuperAdminDashboardController extends Controller
     }
 
     /**
+     * Point d'entrée unifié du tableau de bord Super Administrateur (/api/super-admin/dashboard).
+     * Accessible au Super Admin Principal (vue complète) et au Super Admin Technique (vue opérationnelle & technique sans finance).
+     */
+    public function dashboard(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Utilisateur non authentifié.',
+                'redirect_to' => '/super-admin/login',
+            ], 401);
+        }
+
+        $user->refreshRoleState();
+
+        if (! $user->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'SUPER_ADMIN_ONLY',
+                'message' => 'Accès refusé. Tableau de bord réservé au Super Administrateur.',
+                'redirect_to' => $user->resolveDashboardPath(),
+            ], 403);
+        }
+
+        if ($user->isSuperAdminPrincipal()) {
+            return $this->overview($request);
+        }
+
+        // Super Admin Technique : supervision opérationnelle & technique (zéro donnée financière)
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'portal' => 'super_admin_technique',
+                'role' => $user->primaryRoleName(),
+                'system_health' => $this->buildSystemHealth(),
+                'kpis' => [
+                    'utilisateurs_total' => User::count(),
+                    'clients_total' => User::role('Client')->count(),
+                    'agents_total' => User::role('Agent mobilier')->count(),
+                    'proprietes_publiees' => Proprietes::where('status', 'published')->count(),
+                    'proprietes_en_attente' => Proprietes::whereIn('status', ['pending', 'pending_payment'])->count(),
+                    'visites_en_attente' => Visite_client::where('status', 'pending')->count(),
+                    'demandes_actives' => Demande_client::where('status', 'active')->count(),
+                ],
+                'financial_access' => false,
+            ],
+        ], 200);
+    }
+
+    /**
      * Centre de supervision unifié pour le Super Administrateur Principal.
      * Toutes les données proviennent exclusivement d'agrégations réelles en base de données.
      */

@@ -11,14 +11,16 @@ import { formatFcfa } from '@/types/property';
 export default function PublishAgentScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { tarifs } = usePlatformConfig();
+  const { tarifs, paymentsEnabled } = usePlatformConfig();
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScreenHeader
         title="Publier un bien (Agent)"
         subtitle={
-          tarifs
+          !paymentsEnabled
+            ? 'Agent Immobilier Agréé • Paiements temporairement désactivés'
+            : tarifs
             ? `Agent Immobilier Agréé • Tarif ${formatFcfa(tarifs.post_agent)}`
             : 'Agent Immobilier Agréé'
         }

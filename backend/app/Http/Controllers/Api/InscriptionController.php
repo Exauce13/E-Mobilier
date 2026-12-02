@@ -10,9 +10,11 @@ use App\Services\AuditService;
 use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Spatie\Permission\Models\Role;
 
@@ -53,8 +55,12 @@ class InscriptionController extends Controller
                 Role::firstOrCreate(['name' => $roleName]);
                 $user->assignRole($roleName);
 
-                // Génération du token d'accès Sanctum
-                $token = $user->createToken('auth_token')->plainTextToken;
+                // Génération du token d'accès Sanctum (portail utilisateurs classiques)
+                $token = $user->createToken('auth_token', ['portal:regular'])->plainTextToken;
+
+                if ($request->hasSession()) {
+                    $request->session()->regenerate();
+                }
 
                 return response()->json([
                     'success' => true,
@@ -63,6 +69,7 @@ class InscriptionController extends Controller
                         'user' => $this->formatUserResponse($user),
                         'token' => $token,
                         'token_type' => 'Bearer',
+                        'redirect_to' => $user->resolveDashboardPath(),
                     ],
                 ], 201);
             });
@@ -76,37 +83,192 @@ class InscriptionController extends Controller
     }
 
     /**
-     * Authentification d'un utilisateur par numéro de téléphone béninois ou email et mot de passe.
-     * Pour les rôles administrateurs, déclenche obligatoirement la double authentification par OTP (2FA).
+     * Authentification des utilisateurs classiques (/api/login et /api/authentification).
+     * Autorise Secrétaire, Chef de zone (Responsable de zone), Agent mobilier, Client, Admin.
+     * Refuse strictement les comptes Super Administrateur (qui doivent utiliser /super-admin/login).
      */
     public function authentification(AuthentificationRequest $request): JsonResponse
+    {
+        return $this->handlePortalLogin($request, 'regular');
+    }
+
+    /**
+     * Authentification exclusivement réservée au Super Administrateur (/api/super-admin/login).
+     * Refuse tout compte ne possédant pas réellement le rôle Super Admin en base de données.
+     */
+    public function superAdminLogin(AuthentificationRequest $request): JsonResponse
+    {
+        return $this->handlePortalLogin($request, 'super_admin');
+    }
+
+    /**
+     * Normalise un identifiant de connexion (téléphone béninois avec/sans +229 ou e-mail)
+     * afin qu'un attaquant ne puisse pas contourner le rate limiting en changeant le format.
+     */
+    public static function normalizeLoginIdentifier(?string $raw): string
+    {
+        $trimmed = trim((string) $raw);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (str_contains($trimmed, '@')) {
+            return strtolower($trimmed);
+        }
+
+        $compact = preg_replace('/\s+/', '', $trimmed) ?? $trimmed;
+        if (preg_match('/^(\+229|00229|229)?01[0-9]{8}$/', $compact)) {
+            if (str_starts_with($compact, '00229')) {
+                return '+229' . substr($compact, 5);
+            }
+            if (str_starts_with($compact, '229')) {
+                return '+' . $compact;
+            }
+            if (! str_starts_with($compact, '+')) {
+                return '+229' . $compact;
+            }
+
+            return $compact;
+        }
+
+        return strtolower($compact);
+    }
+
+    /**
+     * Construit la clé canonique de limitation des tentatives échouées par portail, identifiant et IP.
+     */
+    public static function loginThrottleKey(string $portal, string $normalizedIdentifier, string $ip): string
+    {
+        return "auth-failed:{$portal}:{$normalizedIdentifier}|{$ip}";
+    }
+
+    /**
+     * Cœur centralisé d'authentification sur l'unique table `users`, avec séparation stricte par portail
+     * et rate limiting basé exclusivement sur les tentatives échouées (remis à zéro après succès).
+     */
+    protected function handlePortalLogin(AuthentificationRequest $request, string $portal): JsonResponse
     {
         try {
             $identifier = $request->input('telephone') ?? $request->input('phone');
             $password = $request->input('password');
 
-            // Recherche de l'utilisateur par téléphone ou email
+            $normalizedId = self::normalizeLoginIdentifier((string) $identifier);
+            $throttleKey = self::loginThrottleKey($portal, $normalizedId, (string) $request->ip());
+            $maxFailedAttempts = $portal === 'super_admin'
+                ? (int) config('emobilier.auth_rate_limit.super_admin_max_failed_attempts', 5)
+                : (int) config('emobilier.auth_rate_limit.regular_max_failed_attempts', 5);
+            $decaySeconds = $portal === 'super_admin'
+                ? (int) config('emobilier.auth_rate_limit.super_admin_decay_seconds', 300)
+                : (int) config('emobilier.auth_rate_limit.regular_decay_seconds', 60);
+
+            // Vérification préalable du verrouillage après échecs répétés
+            if (RateLimiter::tooManyAttempts($throttleKey, $maxFailedAttempts)) {
+                $retryAfter = RateLimiter::availableIn($throttleKey);
+
+                AuditService::securityAlert(
+                    $portal === 'super_admin' ? 'SUPER_ADMIN_LOGIN_RATE_LIMITED' : 'LOGIN_RATE_LIMITED',
+                    "Compte/IP temporairement verrouillé après {$maxFailedAttempts} échecs de connexion sur le portail {$portal} pour '{$normalizedId}'",
+                    [
+                        'portal' => $portal,
+                        'identifier' => $normalizedId,
+                        'ip' => $request->ip(),
+                        'retry_after' => $retryAfter,
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'TOO_MANY_ATTEMPTS',
+                    'message' => "Trop de tentatives de connexion échouées. Veuillez réessayer dans {$retryAfter} secondes.",
+                    'retry_after' => $retryAfter,
+                ], 429)->header('Retry-After', (string) $retryAfter);
+            }
+
+            // Recherche de l'utilisateur par téléphone ou email (rôle lu exclusivement depuis la BDD)
             $user = User::where('telephone', $identifier)
                 ->orWhere('email', $identifier)
                 ->first();
 
             if (! $user || ! Hash::check($password, $user->password)) {
+                RateLimiter::hit($throttleKey, $decaySeconds);
+                $remaining = RateLimiter::remaining($throttleKey, $maxFailedAttempts);
+
+                if ($portal === 'super_admin') {
+                    AuditService::securityAlert(
+                        'SUPER_ADMIN_LOGIN_FAILED',
+                        "Échec d'authentification sur le portail Super Admin pour l'identifiant '{$normalizedId}'",
+                        ['ip' => $request->ip(), 'identifier' => $normalizedId, 'remaining' => $remaining]
+                    );
+                }
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Numéro de téléphone ou mot de passe incorrect.',
+                    'remaining_attempts' => $remaining,
                     'errors' => [
                         'credentials' => ['Les identifiants fournis ne correspondent pas à nos enregistrements.'],
                     ],
                 ], 401);
             }
 
+            // Relecture fraîche des rôles depuis la base de données
+            $user->refreshRoleState();
+
             // Vérifier si le compte est suspendu
             if ($user->isSuspendu()) {
+                RateLimiter::hit($throttleKey, $decaySeconds);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Ce compte a été suspendu par l\'administration.',
                 ], 403);
             }
+
+            // SÉPARATION STRICTE DES PORTAILS DE CONNEXION
+            if ($portal === 'super_admin' && ! $user->isSuperAdmin()) {
+                RateLimiter::hit($throttleKey, $decaySeconds);
+
+                AuditService::securityAlert(
+                    'UNAUTHORIZED_SUPER_ADMIN_LOGIN_ATTEMPT',
+                    "Tentative de connexion non autorisée au portail Super Admin par l'utilisateur ID {$user->id} ({$user->primaryRoleName()})",
+                    [
+                        'user_id' => $user->id,
+                        'roles' => $user->getRoleNames()->values()->all(),
+                        'ip' => $request->ip(),
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_ONLY',
+                    'message' => 'Accès refusé. Cet espace de connexion est exclusivement réservé au Super Administrateur.',
+                    'redirect_to' => '/login',
+                ], 403);
+            }
+
+            if ($portal === 'regular' && $user->isSuperAdmin()) {
+                RateLimiter::hit($throttleKey, $decaySeconds);
+
+                AuditService::securityAlert(
+                    'SUPER_ADMIN_WRONG_LOGIN_PORTAL',
+                    "Tentative de connexion d'un Super Administrateur (ID {$user->id}) via le portail classique /login",
+                    [
+                        'user_id' => $user->id,
+                        'roles' => $user->getRoleNames()->values()->all(),
+                        'ip' => $request->ip(),
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_PORTAL_REQUIRED',
+                    'message' => 'Accès refusé sur cet espace. Les comptes Super Administrateur doivent se connecter exclusivement via /super-admin/login.',
+                    'redirect_to' => '/super-admin/login',
+                ], 403);
+            }
+
+            // Authentification valide : remise à zéro immédiate du compteur d'échecs
+            RateLimiter::clear($throttleKey);
 
             // DOUBLE AUTHENTIFICATION PAR OTP (2FA) POUR TOUS LES RÔLES ADMINISTRATEURS
             if ($user->isAnyAdmin()) {
@@ -118,9 +280,10 @@ class InscriptionController extends Controller
                     Log::error('[2FA_OTP_NOTIFICATION_ERROR] ' . $e->getMessage());
                 }
 
-                AuditService::log('admin_2fa_otp_emitted', $user, [
+                AuditService::log($portal === 'super_admin' ? 'super_admin_2fa_otp_emitted' : 'admin_2fa_otp_emitted', $user, [
                     'admin_id' => $user->id,
                     'email' => $user->email,
+                    'portal' => $portal,
                     'roles' => $user->getRoleNames()->values()->all(),
                     'expires_at' => $user->two_factor_otp_expires_at?->toIso8601String(),
                 ]);
@@ -131,8 +294,9 @@ class InscriptionController extends Controller
                     'message' => 'Double authentification requise. Un code de sécurité OTP a été envoyé.',
                     'data' => [
                         'requires_two_factor' => true,
+                        'portal' => $portal,
                         'two_factor_token' => $user->two_factor_token,
-                        'role' => $user->getRoleNames()->first() ?? 'Admin',
+                        'role' => $user->primaryRoleName(),
                         'destination_masquee' => $this->maskDestination($user),
                         'expires_in' => ((int) config('emobilier.admin_2fa_otp_ttl_minutes', 5)) * 60,
                     ],
@@ -145,8 +309,14 @@ class InscriptionController extends Controller
                 return response()->json($responsePayload, 200);
             }
 
+            // Régénération de session si une session web est active
+            if ($request->hasSession()) {
+                $request->session()->regenerate();
+            }
+
             // Génération du token Sanctum standard pour les utilisateurs non-administrateurs (Client, Agent)
-            $token = $user->createToken('auth_token')->plainTextToken;
+            $token = $user->createToken('auth_token', ['portal:regular'])->plainTextToken;
+            $redirectTo = $user->resolveDashboardPath();
 
             return response()->json([
                 'success' => true,
@@ -155,6 +325,7 @@ class InscriptionController extends Controller
                     'user' => $this->formatUserResponse($user),
                     'token' => $token,
                     'token_type' => 'Bearer',
+                    'redirect_to' => $redirectTo,
                 ],
             ], 200);
         } catch (\Throwable $e) {
@@ -167,9 +338,25 @@ class InscriptionController extends Controller
     }
 
     /**
-     * Étape 2 de l'authentification Admin : Validation du code OTP (2FA).
+     * Étape 2 de l'authentification Admin classique (Secrétaire, Responsable de zone, Admin) : Validation OTP.
      */
     public function verifierOtp2Fa(Request $request): JsonResponse
+    {
+        return $this->handleVerifyOtp2Fa($request, 'regular');
+    }
+
+    /**
+     * Étape 2 de l'authentification Super Administrateur : Validation OTP (2FA).
+     */
+    public function superAdminVerifierOtp2Fa(Request $request): JsonResponse
+    {
+        return $this->handleVerifyOtp2Fa($request, 'super_admin');
+    }
+
+    /**
+     * Vérification centralisée du code OTP 2FA avec contrôle strict du portail et du rôle BDD.
+     */
+    protected function handleVerifyOtp2Fa(Request $request, string $portal): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'two_factor_token' => 'required|string',
@@ -198,6 +385,43 @@ class InscriptionController extends Controller
                     'success' => false,
                     'message' => 'Session de double authentification expirée ou introuvable. Veuillez vous reconnecter.',
                 ], 401);
+            }
+
+            // Relecture fraîche des rôles depuis la base de données
+            $user->refreshRoleState();
+
+            if ($user->isSuspendu()) {
+                $user->clearTwoFactorOtp();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce compte a été suspendu par l\'administration.',
+                ], 403);
+            }
+
+            // Vérification stricte de concordance entre portail et rôle réel en base
+            if ($portal === 'super_admin' && ! $user->isSuperAdmin()) {
+                $user->clearTwoFactorOtp();
+                AuditService::securityAlert('UNAUTHORIZED_SUPER_ADMIN_OTP_ATTEMPT', "Tentative de validation OTP Super Admin par un compte non Super Admin (ID {$user->id})");
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_ONLY',
+                    'message' => 'Accès refusé. Cet espace de connexion est exclusivement réservé au Super Administrateur.',
+                    'redirect_to' => '/login',
+                ], 403);
+            }
+
+            if ($portal === 'regular' && $user->isSuperAdmin()) {
+                $user->clearTwoFactorOtp();
+                AuditService::securityAlert('SUPER_ADMIN_WRONG_OTP_PORTAL', "Tentative de validation OTP d'un Super Administrateur (ID {$user->id}) sur le portail classique");
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_PORTAL_REQUIRED',
+                    'message' => 'Accès refusé sur cet espace. Veuillez utiliser le portail Super Administrateur (/super-admin/login).',
+                    'redirect_to' => '/super-admin/login',
+                ], 403);
             }
 
             $maxAttempts = (int) config('emobilier.admin_2fa_max_otp_attempts', 3);
@@ -247,16 +471,24 @@ class InscriptionController extends Controller
                 ], 422);
             }
 
-            // Validation 2FA réussie : purge de l'OTP et émission du token Sanctum
+            // Validation 2FA réussie : purge de l'OTP, régénération de session et émission du token Sanctum
             $user->clearTwoFactorOtp();
 
-            AuditService::log('admin_2fa_success', $user, [
+            if ($request->hasSession()) {
+                $request->session()->regenerate();
+            }
+
+            $ability = $portal === 'super_admin' ? 'portal:super-admin' : 'portal:regular';
+
+            AuditService::log($portal === 'super_admin' ? 'super_admin_2fa_success' : 'admin_2fa_success', $user, [
                 'ip' => $request->ip(),
                 'user_agent' => $request->userAgent(),
-                'role' => $user->getRoleNames()->first() ?? 'Admin',
+                'portal' => $portal,
+                'role' => $user->primaryRoleName(),
             ]);
 
-            $token = $user->createToken('auth_token')->plainTextToken;
+            $token = $user->createToken('auth_token', [$ability])->plainTextToken;
+            $redirectTo = $user->resolveDashboardPath();
 
             return response()->json([
                 'success' => true,
@@ -265,6 +497,7 @@ class InscriptionController extends Controller
                     'user' => $this->formatUserResponse($user),
                     'token' => $token,
                     'token_type' => 'Bearer',
+                    'redirect_to' => $redirectTo,
                 ],
             ], 200);
         } catch (\Throwable $e) {
@@ -277,9 +510,25 @@ class InscriptionController extends Controller
     }
 
     /**
-     * Renvoi d'un nouveau code OTP en conservant la session 2FA active.
+     * Renvoi d'un nouveau code OTP pour le portail classique.
      */
     public function renvoyerOtp2Fa(Request $request): JsonResponse
+    {
+        return $this->handleResendOtp2Fa($request, 'regular');
+    }
+
+    /**
+     * Renvoi d'un nouveau code OTP pour le portail Super Administrateur.
+     */
+    public function superAdminRenvoyerOtp2Fa(Request $request): JsonResponse
+    {
+        return $this->handleResendOtp2Fa($request, 'super_admin');
+    }
+
+    /**
+     * Renvoi centralisé du code OTP avec vérification du portail.
+     */
+    protected function handleResendOtp2Fa(Request $request, string $portal): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'two_factor_token' => 'required|string',
@@ -305,6 +554,24 @@ class InscriptionController extends Controller
                 ], 401);
             }
 
+            $user->refreshRoleState();
+
+            if ($portal === 'super_admin' && ! $user->isSuperAdmin()) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_ONLY',
+                    'message' => 'Accès refusé. Portail réservé au Super Administrateur.',
+                ], 403);
+            }
+
+            if ($portal === 'regular' && $user->isSuperAdmin()) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SUPER_ADMIN_PORTAL_REQUIRED',
+                    'message' => 'Veuillez utiliser le portail Super Administrateur (/super-admin/login).',
+                ], 403);
+            }
+
             $codeOtp = $user->generateTwoFactorOtp($user->two_factor_token);
 
             try {
@@ -316,6 +583,7 @@ class InscriptionController extends Controller
             AuditService::log('admin_2fa_otp_resend', $user, [
                 'admin_id' => $user->id,
                 'email' => $user->email,
+                'portal' => $portal,
             ]);
 
             $responsePayload = [
@@ -343,20 +611,58 @@ class InscriptionController extends Controller
     }
 
     /**
-     * Déconnexion de l'utilisateur authentifié (révocation du token).
+     * Déconnexion sécurisée de l'utilisateur authentifié (révocation du token + invalidation de session).
      */
     public function deconnexion(Request $request): JsonResponse
     {
+        return $this->handleLogout($request, false);
+    }
+
+    /**
+     * Déconnexion sécurisée dédiée au Super Administrateur.
+     */
+    public function superAdminDeconnexion(Request $request): JsonResponse
+    {
+        return $this->handleLogout($request, true);
+    }
+
+    /**
+     * Invalidation complète du jeton Sanctum et de la session HTTP éventuelle.
+     */
+    protected function handleLogout(Request $request, bool $isSuperAdminPortal): JsonResponse
+    {
         try {
             $user = $request->user();
+            $wasSuperAdmin = $isSuperAdminPortal;
 
             if ($user) {
-                $user->currentAccessToken()?->delete();
+                $user->refreshRoleState();
+                $wasSuperAdmin = $isSuperAdminPortal || $user->isSuperAdmin();
+
+                $currentToken = $user->currentAccessToken();
+                if ($currentToken && method_exists($currentToken, 'delete')) {
+                    $currentToken->delete();
+                }
+
+                $user->clearTwoFactorOtp();
+
+                AuditService::log($wasSuperAdmin ? 'super_admin_logout' : 'user_logout', $user, [
+                    'user_id' => $user->id,
+                    'ip' => $request->ip(),
+                    'portal' => $wasSuperAdmin ? 'super_admin' : 'regular',
+                ]);
+            }
+
+            if ($request->hasSession()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
             }
 
             return response()->json([
                 'success' => true,
                 'message' => 'Déconnexion réussie.',
+                'redirect_to' => $wasSuperAdmin ? '/super-admin/login' : '/login',
             ], 200);
         } catch (\Throwable $e) {
             return response()->json([
@@ -368,7 +674,33 @@ class InscriptionController extends Controller
     }
 
     /**
-     * Récupération du profil de l'utilisateur connecté.
+     * Espace d'accueil résolu pour un utilisateur classique authentifié (excluant Super Admin).
+     */
+    public function regularUserSpace(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non authentifié.',
+                'redirect_to' => '/login',
+            ], 401);
+        }
+
+        $user->refreshRoleState();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'user' => $this->formatUserResponse($user),
+                'redirect_to' => $user->resolveDashboardPath(),
+                'portal' => 'regular',
+            ],
+        ], 200);
+    }
+
+    /**
+     * Récupération du profil de l'utilisateur connecté (avec relecture fraîche des rôles BDD).
      */
     public function profil(Request $request): JsonResponse
     {
@@ -381,6 +713,8 @@ class InscriptionController extends Controller
                     'message' => 'Non authentifié.',
                 ], 401);
             }
+
+            $user->refreshRoleState();
 
             return response()->json([
                 'success' => true,
@@ -592,8 +926,11 @@ class InscriptionController extends Controller
             'photo_profil' => $user->photo_profil,
             'photo_url' => $photoUrl,
             'role' => $frontendRole,
+            'primary_role' => $user->primaryRoleName(),
             'roles' => $roles,
+            'is_super_admin' => $user->isSuperAdmin(),
             'is_financial_owner' => $user->isFinancialOwner(),
+            'redirect_to' => $user->resolveDashboardPath(),
             'statut' => $user->statut ?? 'actif',
             'zone_id' => $user->zone_id,
             'is_verifed' => (bool) $user->is_verifed,

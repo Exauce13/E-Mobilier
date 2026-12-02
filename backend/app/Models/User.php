@@ -178,6 +178,53 @@ class User extends Authenticatable
         return $this->hasRole('Super Admin Technique');
     }
 
+    /**
+     * Vérifie si l'utilisateur possède un rôle Super Administrateur (Principal ou Technique).
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->isSuperAdminPrincipal() || $this->isSuperAdminTechnique();
+    }
+
+    /**
+     * Vérifie si l'utilisateur relève du portail classique (tous les rôles sauf Super Admin).
+     */
+    public function isRegularPortalUser(): bool
+    {
+        return ! $this->isSuperAdmin();
+    }
+
+    /**
+     * Recharge l'utilisateur et ses rôles Spatie depuis la base de données pour prendre en compte
+     * immédiatement tout changement de rôle en cours de session.
+     */
+    public function refreshRoleState(): static
+    {
+        $this->refresh();
+        $this->unsetRelation('roles');
+        $this->unsetRelation('permissions');
+
+        return $this;
+    }
+
+    /**
+     * Détermine la route frontend de destination selon le rôle réel en base de données.
+     */
+    public function resolveDashboardPath(): string
+    {
+        if ($this->isSuperAdmin()) {
+            return '/super-admin/dashboard';
+        }
+        if ($this->isSecretaire() || $this->isResponsableZone() || $this->hasRole('Admin')) {
+            return '/admin';
+        }
+        if ($this->hasRole('Agent mobilier')) {
+            return '/agent';
+        }
+
+        return '/client';
+    }
+
     public function isSecretaire(): bool
     {
         return $this->hasRole('Secrétaire');
@@ -195,6 +242,36 @@ class User extends Authenticatable
             || $this->isSecretaire()
             || $this->isResponsableZone()
             || $this->hasRole('Admin');
+    }
+
+    /**
+     * Retourne le rôle métier principal de l'utilisateur (pour la traçabilité d'auteur).
+     */
+    public function primaryRoleName(): string
+    {
+        if ($this->isSuperAdminPrincipal()) {
+            return 'Super Admin Principal';
+        }
+        if ($this->isSuperAdminTechnique()) {
+            return 'Super Admin Technique';
+        }
+        if ($this->isSecretaire()) {
+            return 'Secrétaire';
+        }
+        if ($this->isResponsableZone()) {
+            return 'Responsable de zone';
+        }
+        if ($this->hasRole('Admin')) {
+            return 'Admin';
+        }
+        if ($this->hasRole('Agent mobilier')) {
+            return 'Agent mobilier';
+        }
+        if ($this->hasRole('Client')) {
+            return 'Client';
+        }
+
+        return (string) ($this->getRoleNames()->first() ?? 'Utilisateur');
     }
 
     public function hasSignedCurrentCharte(): bool

@@ -31,6 +31,18 @@ class KkiapayController extends Controller
      */
     public function config(Request $request): JsonResponse
     {
+        if (! config('payments.enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'PAYMENTS_DISABLED',
+                'payments_enabled' => false,
+                'message' => (string) config(
+                    'payments.disabled_message',
+                    'Les paiements sont temporairement indisponibles sur la plateforme.'
+                ),
+            ], 503);
+        }
+
         $user = $request->user();
         $tarifs = $this->settings->getTarifs();
 

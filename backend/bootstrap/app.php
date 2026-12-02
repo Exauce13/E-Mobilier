@@ -13,6 +13,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->redirectGuestsTo(function (Request $request) {
+            if ($request->is('super-admin*') || $request->is('api/super-admin*')) {
+                return '/super-admin/login';
+            }
+
+            return '/login';
+        });
+
         $middleware->alias([
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
@@ -21,13 +29,32 @@ return Application::configure(basePath: dirname(__DIR__))
             'charte.signed' => \App\Http\Middleware\EnsureCharteSigned::class,
             'super_admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
             'super_admin_principal' => \App\Http\Middleware\EnsureSuperAdminPrincipal::class,
+            'regular_user' => \App\Http\Middleware\EnsureRegularUser::class,
             'financial_owner' => \App\Http\Middleware\EnsureFinancialOwner::class,
+            'payments.enabled' => \App\Http\Middleware\EnsurePaymentsEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
+            $redirectTo = ($request->is('super-admin*') || $request->is('api/super-admin*'))
+                ? '/super-admin/login'
+                : '/login';
+
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'UNAUTHENTICATED',
+                    'message' => 'Authentification requise pour accéder à cette ressource.',
+                    'redirect_to' => $redirectTo,
+                ], 401);
+            }
+
+            return redirect()->guest($redirectTo);
+        });
 
         $exceptions->render(function (\Spatie\Permission\Exceptions\UnauthorizedException $e, Request $request) {
             $roles = $e->getRequiredRoles();

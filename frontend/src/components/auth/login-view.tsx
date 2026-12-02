@@ -28,7 +28,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 interface LoginViewProps {
   onNavigateToRegister?: () => void;
-  onSuccessLogin?: (phone: string) => void;
+  onSuccessLogin?: (phone: string, redirectTo?: string) => void;
   onBack?: () => void;
 }
 
@@ -103,7 +103,7 @@ export function LoginView({
 
       setMessage({ text: response.message || 'Connexion réussie ! Bienvenue sur E-Mobilier.', type: 'success' });
       if (onSuccessLogin) {
-        onSuccessLogin(phone);
+        onSuccessLogin(phone, response.redirectTo);
       }
     } catch {
       setMessage({
@@ -137,7 +137,7 @@ export function LoginView({
 
       setMessage({ text: response.message || 'Double authentification réussie !', type: 'success' });
       if (onSuccessLogin) {
-        onSuccessLogin(phone);
+        onSuccessLogin(phone, response.redirectTo);
       }
     } catch {
       setMessage({

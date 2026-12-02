@@ -47,7 +47,7 @@ import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { authApi, getStorageBaseUrl, inquiriesApi, proprietesApi, visitesApi } from '@/services/api';
 import type { AgentDashboardData, BackendProperty, VisiteBackendItem } from '@/types/api';
-import { formatFcfa, resolveStorageUrl } from '@/types/property';
+import { formatFcfa, formatRentalPeriodSuffix, resolveStorageUrl } from '@/types/property';
 import { confirmDialog, showMessage } from '@/utils/dialog';
 import { getStatusDisplay } from '@/utils/validation';
 
@@ -119,6 +119,12 @@ export function AgentWorkspace({
 
   // Quick edit property modal
   const [editingProp, setEditingProp] = useState<BackendProperty | null>(null);
+  const [editTransactionType, setEditTransactionType] = useState<'vente' | 'location'>('vente');
+  const [editAvanceMois, setEditAvanceMois] = useState('0');
+  const [editRentalPeriod, setEditRentalPeriod] = useState<'mensuel' | 'trimestriel' | 'semestriel' | 'annuel'>('mensuel');
+  const [editRentalDurationMin, setEditRentalDurationMin] = useState('');
+  const [editRentalConditions, setEditRentalConditions] = useState('');
+  const [editParcelleUsage, setEditParcelleUsage] = useState('');
   const [editCommune, setEditCommune] = useState('');
   const [editQuartier, setEditQuartier] = useState('');
   const [editSurface, setEditSurface] = useState('');
@@ -257,6 +263,14 @@ export function AgentWorkspace({
   // Actions biens immobiliers
   const openEditModal = (prop: BackendProperty) => {
     setEditingProp(prop);
+    setEditTransactionType(prop.transaction_type === 'location' ? 'location' : 'vente');
+    setEditAvanceMois(String(prop.avance_mois ?? 0));
+    setEditRentalPeriod(
+      (prop.rental_period as 'mensuel' | 'trimestriel' | 'semestriel' | 'annuel') || 'mensuel'
+    );
+    setEditRentalDurationMin(prop.rental_duration_min ? String(prop.rental_duration_min) : '');
+    setEditRentalConditions(prop.rental_conditions || '');
+    setEditParcelleUsage(prop.parcelle_usage || '');
     setEditCommune(prop.commune || '');
     setEditQuartier(prop.quartier || '');
     setEditSurface(prop.surface ? String(prop.surface) : '');
@@ -278,7 +292,7 @@ export function AgentWorkspace({
       return;
     }
     const isChambreLocation =
-      editingProp.type === 'chambre' && editingProp.transaction_type === 'location';
+      editingProp.type === 'chambre' && editTransactionType === 'location';
     const numericSurface = editSurface.trim()
       ? Number(editSurface.replace(/\s+/g, ''))
       : undefined;
@@ -289,9 +303,21 @@ export function AgentWorkspace({
 
     setSavingEdit(true);
     const res = await proprietesApi.update(editingProp.id, {
+      transaction_type: editTransactionType,
       commune: editCommune.trim(),
       ...(editQuartier.trim() ? { quartier: editQuartier.trim() } : {}),
       ...(!isChambreLocation && numericSurface ? { surface: numericSurface } : {}),
+      ...(editTransactionType === 'location'
+        ? {
+            avance_mois: Number(editAvanceMois) || 0,
+            rental_period: editRentalPeriod,
+            rental_duration_min: editRentalDurationMin.trim() ? Number(editRentalDurationMin) : null,
+            rental_conditions: editRentalConditions.trim() || null,
+          }
+        : { avance_mois: 0 }),
+      ...(editingProp.type === 'parcelle'
+        ? { parcelle_usage: editParcelleUsage.trim() || null }
+        : {}),
       prix: numericPrice,
       description: editDesc.trim(),
       location_details: editLocationDetails.trim(),
@@ -829,11 +855,14 @@ export function AgentWorkspace({
                           </View>
                           <Text style={{ color: theme.primary, fontSize: 17, fontWeight: '900' }}>
                             {formatFcfa(prop.prix)}
-                            {prop.transaction_type === 'location' ? '/mois' : ''}
+                            {prop.transaction_type === 'location'
+                              ? formatRentalPeriodSuffix(prop.rental_period)
+                              : ''}
                           </Text>
                           <Text style={{ color: theme.textSecondary, fontSize: 12 }}>
                             {prop.surface && Number(prop.surface) > 0 ? `${prop.surface} m²` : 'Superficie non requise'}
                             {prop.nombres_chambres ? ` • ${prop.nombres_chambres} ch.` : ''}
+                            {prop.parcelle_usage ? ` • ${prop.parcelle_usage}` : ''}
                             {prop.is_negotiable ? ' • Négociable' : ''}
                           </Text>
 
@@ -849,6 +878,13 @@ export function AgentWorkspace({
                               style={[styles.smallBtn, { backgroundColor: theme.backgroundElement }]}>
                               <Text style={{ color: theme.text, fontWeight: '700', fontSize: 12 }}>
                                 Voir détails
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => router.push(`/property/${prop.id}?section=documents` as any)}
+                              style={[styles.smallBtn, { backgroundColor: '#FEF3C7' }]}>
+                              <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 12 }}>
+                                Documents ({prop.documents?.length ?? 0})
                               </Text>
                             </Pressable>
                             <Pressable
@@ -1262,7 +1298,39 @@ export function AgentWorkspace({
             <Text style={[styles.modalTitle, { color: theme.text }]}>
               Modifier l'annonce #{editingProp?.id}
             </Text>
-            <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 10 }}>
+            <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: 10 }}>
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>
+                  Type de transaction
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {(['vente', 'location'] as const).map((tr) => {
+                    const active = editTransactionType === tr;
+                    return (
+                      <Pressable
+                        key={tr}
+                        onPress={() => setEditTransactionType(tr)}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          backgroundColor: active ? theme.primary : theme.backgroundElement,
+                          borderColor: active ? theme.primary : theme.cardBorder,
+                        }}>
+                        <Text
+                          style={{
+                            color: active ? '#FFFFFF' : theme.text,
+                            fontWeight: '700',
+                            fontSize: 12,
+                          }}>
+                          {tr === 'vente' ? 'Vente' : 'Location'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
               <TextInput
                 style={[
                   styles.input,
@@ -1273,6 +1341,89 @@ export function AgentWorkspace({
                 value={editCommune}
                 onChangeText={setEditCommune}
               />
+              {editTransactionType === 'location' && (
+                <>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {(['mensuel', 'trimestriel', 'semestriel', 'annuel'] as const).map((p) => {
+                      const active = editRentalPeriod === p;
+                      return (
+                        <Pressable
+                          key={p}
+                          onPress={() => setEditRentalPeriod(p)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            backgroundColor: active ? theme.primaryLight : theme.backgroundElement,
+                            borderColor: active ? theme.primary : theme.cardBorder,
+                          }}>
+                          <Text
+                            style={{
+                              color: active ? theme.primaryDark : theme.text,
+                              fontWeight: '700',
+                              fontSize: 11,
+                              textTransform: 'capitalize',
+                            }}>
+                            {p}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      { color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.backgroundElement },
+                    ]}
+                    placeholder="Avance (mois)"
+                    placeholderTextColor={theme.textSecondary}
+                    keyboardType="numeric"
+                    value={editAvanceMois}
+                    onChangeText={setEditAvanceMois}
+                  />
+                  <TextInput
+                    style={[
+                      styles.input,
+                      { color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.backgroundElement },
+                    ]}
+                    placeholder="Durée minimale (mois, optionnel)"
+                    placeholderTextColor={theme.textSecondary}
+                    keyboardType="numeric"
+                    value={editRentalDurationMin}
+                    onChangeText={setEditRentalDurationMin}
+                  />
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: theme.text,
+                        borderColor: theme.cardBorder,
+                        backgroundColor: theme.backgroundElement,
+                        minHeight: 64,
+                        textAlignVertical: 'top',
+                      },
+                    ]}
+                    placeholder="Modalités de location (caution, bail, conditions...)"
+                    placeholderTextColor={theme.textSecondary}
+                    multiline
+                    value={editRentalConditions}
+                    onChangeText={setEditRentalConditions}
+                  />
+                </>
+              )}
+              {editingProp?.type === 'parcelle' && (
+                <TextInput
+                  style={[
+                    styles.input,
+                    { color: theme.text, borderColor: theme.cardBorder, backgroundColor: theme.backgroundElement },
+                  ]}
+                  placeholder="Usage de la parcelle (Résidentiel, Commercial, Agricole...)"
+                  placeholderTextColor={theme.textSecondary}
+                  value={editParcelleUsage}
+                  onChangeText={setEditParcelleUsage}
+                />
+              )}
               <TextInput
                 style={[
                   styles.input,

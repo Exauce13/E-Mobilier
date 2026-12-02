@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Proprietes;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -17,17 +20,58 @@ class PosteControllerTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local');
 
         Role::firstOrCreate(['name' => 'Client']);
         Role::firstOrCreate(['name' => 'Agent mobilier']);
         Role::firstOrCreate(['name' => 'Admin']);
+
+        Config::set('payments.enabled', true);
+        Config::set('services.kkiapay.sandbox', true);
+        Config::set('services.kkiapay.base_url', 'https://api-sandbox.kkiapay.me');
+        Config::set('services.kkiapay.public_key', 'pk_test_poste');
+        Config::set('services.kkiapay.private_key', 'tpk_test_poste');
+        Config::set('services.kkiapay.secret_key', 'tsk_test_poste');
+        Config::set('services.kkiapay.webhook_secret', 'wh_secret_poste');
     }
 
-    public function test_parcelle_cannot_be_rented(): void
+    protected function uniquePhone(): string
     {
-        $client = User::factory()->create([
-            'telephone' => '+2290197000001',
+        return '+22901' . random_int(10000000, 99999999);
+    }
+
+    protected function initiateAndConfirmPayment(User $user, string $operation, int $amount): array
+    {
+        $init = $this->actingAs($user, 'sanctum')->postJson('/api/paiements/initier', [
+            'type_operation' => $operation,
+            'cgu_acceptees' => true,
+        ])->assertStatus(201)->json('data');
+
+        $txId = 'KK_POSTE_' . uniqid();
+        Http::fake([
+            'https://api-sandbox.kkiapay.me/api/v1/transactions/status' => Http::response([
+                'status' => 'SUCCESS',
+                'transactionId' => $txId,
+                'amount' => $amount,
+                'fees' => 5,
+                'currency' => 'XOF',
+                'state' => $init['reference'],
+            ], 200),
         ]);
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/paiements/verifier', [
+            'transactionId' => $txId,
+            'reference' => $init['reference'],
+        ])->assertStatus(200);
+
+        return ['reference' => $init['reference'], 'transactionId' => $txId];
+    }
+
+    public function test_parcelle_can_be_rented_without_documents(): void
+    {
+        Config::set('payments.enabled', false);
+
+        $client = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $client->assignRole('Client');
 
         $response = $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
@@ -41,24 +85,43 @@ class PosteControllerTest extends TestCase
             'surface' => 450,
             'prix' => 50000,
             'avance_mois' => 3,
+            'rental_period' => 'mensuel',
             'photo' => UploadedFile::fake()->create('terrain.jpg', 100, 'image/jpeg'),
         ]);
 
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
+        $response->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.propriete.type', 'parcelle')
+            ->assertJsonPath('data.propriete.transaction_type', 'location');
     }
 
-    public function test_sale_of_house_or_land_requires_documents(): void
+    public function test_sale_of_house_requires_documents_while_parcelle_documents_are_optional(): void
     {
-        $client = User::factory()->create([
-            'telephone' => '+2290197000002',
-        ]);
+        Config::set('payments.enabled', false);
+
+        $client = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $client->assignRole('Client');
 
-        // Tentative de vente sans document justificatif
-        $response = $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
+        // Maison en vente sans document -> 422
+        $houseRes = $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
+            'type' => 'maison',
+            'transaction_type' => 'vente',
+            'commune' => 'Ouidah',
+            'arrondissement' => 'Pahou',
+            'quartier' => 'Ahozon',
+            'accessibilite' => 'Terre battue',
+            'eau_courant' => 'Puits & SBEE',
+            'surface' => 300,
+            'nombres_chambres' => 3,
+            'prix' => 35000000,
+            'photo' => UploadedFile::fake()->create('maison.jpg', 100, 'image/jpeg'),
+        ]);
+
+        $houseRes->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        // Parcelle en vente sans document -> 201 (tous les documents de parcelle sont facultatifs)
+        $parcelleRes = $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
             'type' => 'parcelle',
             'transaction_type' => 'vente',
             'commune' => 'Ouidah',
@@ -71,19 +134,16 @@ class PosteControllerTest extends TestCase
             'photo' => UploadedFile::fake()->create('parcelle.jpg', 100, 'image/jpeg'),
         ]);
 
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
+        $parcelleRes->assertStatus(201)
+            ->assertJsonPath('success', true);
     }
 
     public function test_client_subscription_is_500_fcfa_on_sale(): void
     {
-        $client = User::factory()->create([
-            'telephone' => '+2290197000003',
-        ]);
+        $client = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $client->assignRole('Client');
 
+        $pay = $this->initiateAndConfirmPayment($client, 'publication_client', 500);
         $document = UploadedFile::fake()->create('titre_foncier.pdf', 500, 'application/pdf');
         $photo = UploadedFile::fake()->create('maison.jpg', 100, 'image/jpeg');
 
@@ -99,6 +159,8 @@ class PosteControllerTest extends TestCase
             'nombres_chambres' => 4,
             'prix' => 85000000,
             'avance_mois' => 6, // Devra être ramené à 0 car vente
+            'payment_reference' => $pay['reference'],
+            'kkiapay_transaction_id' => $pay['transactionId'],
             'titre_foncier' => $document,
             'photo' => $photo,
         ]);
@@ -110,7 +172,7 @@ class PosteControllerTest extends TestCase
                     'propriete' => [
                         'type' => 'maison',
                         'transaction_type' => 'vente',
-                        'avance_mois' => 0, // Vérification que avance_mois n'existe pas en vente
+                        'avance_mois' => 0,
                     ],
                     'souscription' => [
                         'montant' => 500,
@@ -128,8 +190,8 @@ class PosteControllerTest extends TestCase
 
         $this->assertDatabaseHas('paiements', [
             'user_id' => $client->id,
+            'transaction_reference' => $pay['reference'],
             'amount' => 500,
-            'payment_method' => 'kkiapay',
             'payment_type' => 'owner_post_submission',
             'status' => 'successful',
         ]);
@@ -137,14 +199,12 @@ class PosteControllerTest extends TestCase
 
     public function test_agent_subscription_is_100_fcfa_on_rental_without_documents(): void
     {
-        $agent = User::factory()->create([
-            'telephone' => '+2290197000004',
-        ]);
+        $agent = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $agent->assignRole('Agent mobilier');
 
+        $pay = $this->initiateAndConfirmPayment($agent, 'publication_agent', 100);
         $photo = UploadedFile::fake()->create('chambre.jpg', 100, 'image/jpeg');
 
-        // Location d'une chambre sans documents (documents non requis pour la location)
         $response = $this->actingAs($agent, 'sanctum')->postJson('/api/proprietes', [
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -157,6 +217,8 @@ class PosteControllerTest extends TestCase
             'nombres_chambres' => 1,
             'avance_mois' => 3,
             'prix' => 35000,
+            'payment_reference' => $pay['reference'],
+            'kkiapay_transaction_id' => $pay['transactionId'],
             'photo' => $photo,
         ]);
 
@@ -179,8 +241,8 @@ class PosteControllerTest extends TestCase
 
         $this->assertDatabaseHas('paiements', [
             'user_id' => $agent->id,
+            'transaction_reference' => $pay['reference'],
             'amount' => 100,
-            'payment_method' => 'kkiapay',
             'payment_type' => 'agent_post',
             'status' => 'successful',
         ]);
@@ -188,13 +250,10 @@ class PosteControllerTest extends TestCase
 
     public function test_cannot_reuse_same_kkiapay_transaction_id(): void
     {
-        $client = User::factory()->create([
-            'telephone' => '+2290197000005',
-        ]);
+        $client = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $client->assignRole('Client');
 
-        $photo = UploadedFile::fake()->create('chambre.jpg', 100, 'image/jpeg');
-        $transactionId = 'TEST_KKIAPAY_UNIQUE_123';
+        $pay = $this->initiateAndConfirmPayment($client, 'publication_client', 500);
 
         // Premier poste avec cette transaction Kkiapay
         $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
@@ -209,12 +268,12 @@ class PosteControllerTest extends TestCase
             'nombres_chambres' => 1,
             'avance_mois' => 3,
             'prix' => 35000,
-            'kkiapay_transaction_id' => $transactionId,
-            'photo' => $photo,
+            'payment_reference' => $pay['reference'],
+            'kkiapay_transaction_id' => $pay['transactionId'],
+            'photo' => UploadedFile::fake()->create('chambre.jpg', 100, 'image/jpeg'),
         ])->assertStatus(201);
 
         // Deuxième poste avec la même transaction Kkiapay -> Rejet 422
-        $secondPhoto = UploadedFile::fake()->create('chambre2.jpg', 100, 'image/jpeg');
         $secondRes = $this->actingAs($client, 'sanctum')->postJson('/api/proprietes', [
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -227,21 +286,18 @@ class PosteControllerTest extends TestCase
             'nombres_chambres' => 1,
             'avance_mois' => 3,
             'prix' => 35000,
-            'kkiapay_transaction_id' => $transactionId,
-            'photo' => $secondPhoto,
+            'payment_reference' => $pay['reference'],
+            'kkiapay_transaction_id' => $pay['transactionId'],
+            'photo' => UploadedFile::fake()->create('chambre2.jpg', 100, 'image/jpeg'),
         ]);
 
         $secondRes->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-            ]);
+            ->assertJson(['success' => false]);
     }
 
     public function test_kkiapay_config_endpoint_returns_widget_settings(): void
     {
-        $client = User::factory()->create([
-            'telephone' => '+2290197000006',
-        ]);
+        $client = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $client->assignRole('Client');
 
         $response = $this->actingAs($client, 'sanctum')->getJson('/api/kkiapay/config');
@@ -260,14 +316,13 @@ class PosteControllerTest extends TestCase
 
     public function test_user_can_view_only_own_posts(): void
     {
-        $user1 = User::factory()->create(['telephone' => '+2290197000012']);
+        $user1 = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $user1->assignRole('Client');
 
-        $user2 = User::factory()->create(['telephone' => '+2290197000013']);
+        $user2 = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $user2->assignRole('Client');
 
-        // Créer un poste pour user1
-        $post1 = \App\Models\Proprietes::create([
+        $post1 = Proprietes::create([
             'user_id' => $user1->id,
             'type' => 'maison',
             'transaction_type' => 'vente',
@@ -283,8 +338,7 @@ class PosteControllerTest extends TestCase
             'status' => 'published',
         ]);
 
-        // Créer un poste pour user2
-        $post2 = \App\Models\Proprietes::create([
+        $post2 = Proprietes::create([
             'user_id' => $user2->id,
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -300,13 +354,8 @@ class PosteControllerTest extends TestCase
             'status' => 'published',
         ]);
 
-        // Requête de user1 pour voir ses postes
         $response = $this->actingAs($user1, 'sanctum')->getJson('/api/mes-proprietes');
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'success' => true,
-            ]);
+        $response->assertStatus(200)->assertJson(['success' => true]);
 
         $ids = collect($response->json('data.data'))->pluck('id')->toArray();
         $this->assertContains($post1->id, $ids);
@@ -315,10 +364,10 @@ class PosteControllerTest extends TestCase
 
     public function test_user_can_update_own_post(): void
     {
-        $user = User::factory()->create(['telephone' => '+2290197000014']);
+        $user = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $user->assignRole('Client');
 
-        $post = \App\Models\Proprietes::create([
+        $post = Proprietes::create([
             'user_id' => $user->id,
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -360,10 +409,11 @@ class PosteControllerTest extends TestCase
 
     public function test_user_cannot_update_others_post(): void
     {
-        $owner = User::factory()->create(['telephone' => '+2290197000015']);
-        $otherUser = User::factory()->create(['telephone' => '+2290197000016']);
+        $owner = User::factory()->create(['telephone' => $this->uniquePhone()]);
+        $otherUser = User::factory()->create(['telephone' => $this->uniquePhone()]);
+        $otherUser->assignRole('Client');
 
-        $post = \App\Models\Proprietes::create([
+        $post = Proprietes::create([
             'user_id' => $owner->id,
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -383,18 +433,15 @@ class PosteControllerTest extends TestCase
             'prix' => 50000,
         ]);
 
-        $response->assertStatus(403)
-            ->assertJson([
-                'success' => false,
-            ]);
+        $response->assertStatus(403)->assertJson(['success' => false]);
     }
 
     public function test_user_can_delete_own_post(): void
     {
-        $user = User::factory()->create(['telephone' => '+2290197000017']);
+        $user = User::factory()->create(['telephone' => $this->uniquePhone()]);
         $user->assignRole('Client');
 
-        $post = \App\Models\Proprietes::create([
+        $post = Proprietes::create([
             'user_id' => $user->id,
             'type' => 'chambre',
             'transaction_type' => 'location',
@@ -411,14 +458,8 @@ class PosteControllerTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')->deleteJson("/api/proprietes/{$post->id}");
+        $response->assertStatus(200)->assertJson(['success' => true]);
 
-        $response->assertStatus(200)
-            ->assertJson([
-                'success' => true,
-            ]);
-
-        $this->assertDatabaseMissing('proprietes', [
-            'id' => $post->id,
-        ]);
+        $this->assertDatabaseMissing('proprietes', ['id' => $post->id]);
     }
 }

@@ -21,9 +21,13 @@ class EnsureFinancialOwner
         if (! $user) {
             return response()->json([
                 'success' => false,
+                'code' => 'UNAUTHENTICATED',
                 'message' => 'Utilisateur non authentifié.',
+                'redirect_to' => '/super-admin/login',
             ], 401);
         }
+
+        $user->refreshRoleState();
 
         if (! $user->isFinancialOwner()) {
             AuditService::securityAlert('VIOLATION_COFFRE_FORT_FINANCIER', "Tentative d'accès non autorisée au Coffre-Fort Financier par l'utilisateur ID {$user->id} ({$user->email})", [

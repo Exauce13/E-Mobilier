@@ -375,6 +375,45 @@ export default function ExploreScreen() {
               </View>
             </View>
 
+            {/* Quick Parcelle Vente / Location shortcuts when Parcelle is selected */}
+            {selectedCategory === 'parcelle' && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <Text style={[styles.filterLabel, { color: theme.textSecondary }]}>
+                  Filtrer les parcelles :
+                </Text>
+                {(
+                  [
+                    { k: 'tous', l: 'Toutes les parcelles' },
+                    { k: 'vente', l: 'Parcelles à vendre' },
+                    { k: 'location', l: 'Parcelles à louer' },
+                  ] as const
+                ).map((opt) => {
+                  const active = selectedTransaction === opt.k;
+                  return (
+                    <Pressable
+                      key={opt.k}
+                      onPress={() => setSelectedTransaction(opt.k)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? theme.primaryLight : theme.backgroundElement,
+                          borderColor: active ? theme.primary : theme.cardBorder,
+                        },
+                      ]}>
+                      <Text
+                        style={{
+                          color: active ? theme.primaryDark : theme.text,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}>
+                        {opt.l}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
             {/* Communes & Quartiers */}
             <View style={{ gap: 6 }}>
               <Text style={[styles.filterLabel, { color: theme.text }]}>Commune du Bénin</Text>

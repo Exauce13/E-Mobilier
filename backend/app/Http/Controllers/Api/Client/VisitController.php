@@ -63,70 +63,79 @@ class VisitController extends Controller
             ], 422);
         }
 
-        // Frais obligatoires de visite physique (centralisés en BDD)
-        $fraisVisite = (int) $this->settings->getTarifs()['visite'];
-        $paymentReference = trim((string) ($request->input('payment_reference') ?: $request->input('reference') ?: ''));
-        $transactionId = trim((string) ($request->input('kkiapay_transaction_id') ?: $request->input('transaction_id') ?: ''));
+        $paymentsEnabled = (bool) config('payments.enabled', false);
 
-        // Rechercher un paiement déjà confirmé en base ou réconcilier S2S auprès de Kkiapay
+        // Frais obligatoires de visite physique (centralisés en BDD) uniquement lorsque les paiements sont actifs
+        $fraisVisite = $paymentsEnabled ? (int) $this->settings->getTarifs()['visite'] : 0;
         $candidatePayment = null;
-        if ($paymentReference !== '') {
-            $candidatePayment = Paiement::where('transaction_reference', $paymentReference)->first();
-        }
-        if (! $candidatePayment && $transactionId !== '') {
-            $candidatePayment = Paiement::where('gateway_transaction_id', $transactionId)
-                ->orWhere('transaction_reference', $transactionId)
-                ->first();
-        }
 
-        if (! $candidatePayment || $candidatePayment->status !== 'successful') {
-            if ($transactionId === '') {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Le paiement des frais de visite de {$fraisVisite} FCFA via Kkiapay est obligatoire avant que votre demande ne soit enregistrée.",
-                ], 402);
+        if ($paymentsEnabled) {
+            $paymentReference = trim((string) ($request->input('payment_reference') ?: $request->input('reference') ?: ''));
+            $transactionId = trim((string) ($request->input('kkiapay_transaction_id') ?: $request->input('transaction_id') ?: ''));
+
+            // Rechercher un paiement déjà confirmé en base ou réconcilier S2S auprès de Kkiapay
+            if ($paymentReference !== '') {
+                $candidatePayment = Paiement::where('transaction_reference', $paymentReference)->first();
+            }
+            if (! $candidatePayment && $transactionId !== '') {
+                $candidatePayment = Paiement::where('gateway_transaction_id', $transactionId)
+                    ->orWhere('transaction_reference', $transactionId)
+                    ->first();
             }
 
-            $reconcile = app(\App\Http\Controllers\Api\Finance\PaymentController::class)->reconcilePayment(
-                app(\App\Services\Gateways\PaymentGatewayManager::class)->gateway(),
-                $transactionId,
-                ['reference' => $paymentReference ?: null],
-                $request->ip(),
-                $user,
-                false
-            );
+            if (! $candidatePayment || $candidatePayment->status !== 'successful') {
+                if ($transactionId === '') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Le paiement des frais de visite de {$fraisVisite} FCFA via Kkiapay est obligatoire avant que votre demande ne soit enregistrée.",
+                    ], 402);
+                }
 
-            if (empty($reconcile['success']) || empty($reconcile['paiement'])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Le paiement des frais de visite de ' . $fraisVisite . ' FCFA via Kkiapay est obligatoire avant que votre demande ne soit enregistrée : ' . ($reconcile['message'] ?? 'Paiement non confirmé.'),
-                ], $reconcile['status_code'] ?? 422);
+                $reconcile = app(\App\Http\Controllers\Api\Finance\PaymentController::class)->reconcilePayment(
+                    app(\App\Services\Gateways\PaymentGatewayManager::class)->gateway(),
+                    $transactionId,
+                    ['reference' => $paymentReference ?: null],
+                    $request->ip(),
+                    $user,
+                    false
+                );
+
+                if (empty($reconcile['success']) || empty($reconcile['paiement'])) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Le paiement des frais de visite de ' . $fraisVisite . ' FCFA via Kkiapay est obligatoire avant que votre demande ne soit enregistrée : ' . ($reconcile['message'] ?? 'Paiement non confirmé.'),
+                    ], $reconcile['status_code'] ?? 422);
+                }
+
+                $candidatePayment = $reconcile['paiement'];
             }
-
-            $candidatePayment = $reconcile['paiement'];
         }
 
         try {
-            $result = DB::transaction(function () use ($user, $propriete, $request, $fraisVisite, $candidatePayment) {
-                $lockedPayment = Paiement::where('id', $candidatePayment->id)->lockForUpdate()->first();
+            $result = DB::transaction(function () use ($user, $propriete, $request, $fraisVisite, $candidatePayment, $paymentsEnabled) {
+                $lockedPayment = null;
 
-                if (! $lockedPayment || $lockedPayment->status !== 'successful') {
-                    return ['error' => ['status' => 402, 'message' => 'Paiement non confirmé côté serveur.']];
-                }
-                if ($lockedPayment->user_id !== $user->id) {
-                    return ['error' => ['status' => 403, 'message' => 'Ce paiement appartient à un autre utilisateur.']];
-                }
-                if ($lockedPayment->payment_type !== 'visit_fee') {
-                    return ['error' => ['status' => 422, 'message' => 'Ce paiement ne correspond pas à des frais de visite physique.']];
-                }
-                if ($lockedPayment->property_id !== null && (int) $lockedPayment->property_id !== (int) $propriete->id) {
-                    return ['error' => ['status' => 422, 'message' => 'Ce paiement a été initié pour un autre bien immobilier.']];
-                }
-                if ((int) round((float) $lockedPayment->amount) !== $fraisVisite) {
-                    return ['error' => ['status' => 422, 'message' => "Montant payé différent des frais de visite officiels ({$fraisVisite} FCFA)."]];
-                }
-                if ($lockedPayment->related_entity_id !== null) {
-                    return ['error' => ['status' => 409, 'message' => 'Cette transaction Kkiapay a déjà été utilisée pour une autre visite.']];
+                if ($paymentsEnabled) {
+                    $lockedPayment = Paiement::where('id', $candidatePayment->id)->lockForUpdate()->first();
+
+                    if (! $lockedPayment || $lockedPayment->status !== 'successful') {
+                        return ['error' => ['status' => 402, 'message' => 'Paiement non confirmé côté serveur.']];
+                    }
+                    if ($lockedPayment->user_id !== $user->id) {
+                        return ['error' => ['status' => 403, 'message' => 'Ce paiement appartient à un autre utilisateur.']];
+                    }
+                    if ($lockedPayment->payment_type !== 'visit_fee') {
+                        return ['error' => ['status' => 422, 'message' => 'Ce paiement ne correspond pas à des frais de visite physique.']];
+                    }
+                    if ($lockedPayment->property_id !== null && (int) $lockedPayment->property_id !== (int) $propriete->id) {
+                        return ['error' => ['status' => 422, 'message' => 'Ce paiement a été initié pour un autre bien immobilier.']];
+                    }
+                    if ((int) round((float) $lockedPayment->amount) !== $fraisVisite) {
+                        return ['error' => ['status' => 422, 'message' => "Montant payé différent des frais de visite officiels ({$fraisVisite} FCFA)."]];
+                    }
+                    if ($lockedPayment->related_entity_id !== null) {
+                        return ['error' => ['status' => 409, 'message' => 'Cette transaction Kkiapay a déjà été utilisée pour une autre visite.']];
+                    }
                 }
 
                 // RÈGLE MONOPOLE E-MOBILIER :
@@ -139,6 +148,7 @@ class VisitController extends Controller
                 }
 
                 // 1. Enregistrement de la visite (avec héritage automatique de la zone du bien)
+                // Si PAYMENTS_ENABLED=false, is_fee_paid reste false (jamais de paiement simulé).
                 $visite = Visite_client::create([
                     'client_id' => $user->id,
                     'property_id' => $propriete->id,
@@ -146,19 +156,21 @@ class VisitController extends Controller
                     'target_agent_id' => $targetAgentId,
                     'scheduled_date' => $request->input('scheduled_date'),
                     'status' => 'pending',
-                    'is_fee_paid' => true,
+                    'is_fee_paid' => $paymentsEnabled,
                 ]);
 
-                // 2. Liaison atomique du paiement confirmé à cette visite
-                $lockedPayment->update([
-                    'property_id' => $propriete->id,
-                    'payment_type' => 'visit_fee',
-                    'related_entity_id' => $visite->id,
-                ]);
+                // 2. Liaison atomique du paiement confirmé à cette visite (uniquement si paiements actifs)
+                if ($lockedPayment) {
+                    $lockedPayment->update([
+                        'property_id' => $propriete->id,
+                        'payment_type' => 'visit_fee',
+                        'related_entity_id' => $visite->id,
+                    ]);
+                }
 
                 return [
                     'visite' => $visite,
-                    'paiement' => $lockedPayment->fresh(),
+                    'paiement' => $lockedPayment ? $lockedPayment->fresh() : null,
                 ];
             });
 
@@ -176,9 +188,14 @@ class VisitController extends Controller
             // (Le client propriétaire n'est pas notifié si c'est son bien)
             $this->pushNotificationService->notifyPhysicalVisitRequested($visite, $propriete, $user);
 
+            $successMsg = $paymentsEnabled
+                ? "Votre demande de visite a été enregistrée avec succès suite à la confirmation de vos frais de visite ({$fraisVisite} FCFA)."
+                : 'Votre demande de visite a été enregistrée avec succès (les paiements étant temporairement désactivés, aucun frais n\'a été débité).';
+
             return response()->json([
                 'success' => true,
-                'message' => "Votre demande de visite a été enregistrée avec succès suite à la confirmation de vos frais de visite ({$fraisVisite} FCFA).",
+                'payments_enabled' => $paymentsEnabled,
+                'message' => $successMsg,
                 'data' => [
                     'visite' => $visite->load(['propriete.media']),
                     'paiement' => $paiement,

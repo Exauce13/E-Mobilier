@@ -1,20 +1,26 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
   Calendar,
+  Download,
   Droplets,
+  Eye,
   FileText,
   Film,
   Heart,
   Lock,
   MapPin,
+  RefreshCw,
   Route,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Unlock,
+  Upload,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -35,20 +41,38 @@ import { useAuth } from '@/context/auth-context';
 import { usePlatformConfig } from '@/context/platform-config-context';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
-import { getStorageBaseUrl, proprietesApi, visitesApi } from '@/services/api';
+import {
+  getStorageBaseUrl,
+  propertyDocumentsApi,
+  proprietesApi,
+  visitesApi,
+} from '@/services/api';
 import { favoritesStorage } from '@/services/local-store';
-import type { BackendProperty } from '@/types/api';
-import { formatFcfa, resolveStorageUrl } from '@/types/property';
-import { showMessage } from '@/utils/dialog';
+import {
+  PARCELLE_DOCUMENT_OPTIONS,
+  type BackendProperty,
+  type ParcelleDocumentType,
+  type PropertyDocumentItem,
+} from '@/types/api';
+import {
+  formatFcfa,
+  formatRentalPeriodLabel,
+  formatRentalPeriodSuffix,
+  resolveStorageUrl,
+} from '@/types/property';
+import { confirmDialog, showMessage } from '@/utils/dialog';
 import { formatLocalFutureDate, getStatusDisplay, isFutureDateString } from '@/utils/validation';
 
 export default function PropertyDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, section } = useLocalSearchParams<{ id: string; section?: string }>();
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const docsSectionYRef = useRef<number>(0);
+  const didAutoScrollRef = useRef<boolean>(false);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isDesktop, contentMaxWidth, horizontalPadding } = useResponsive();
-  const { user, isAuthenticated, isAgentMobilier, isAdminStaff, openAuthModal } = useAuth();
-  const { tarifs } = usePlatformConfig();
+  const { user, isAuthenticated, isAgentMobilier, isAdminStaff, isSuperAdmin, hasRole, openAuthModal } = useAuth();
+  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
   const storageBaseUrl = useMemo(() => getStorageBaseUrl(), []);
 
   const [property, setProperty] = useState<BackendProperty | null>(null);
@@ -56,9 +80,12 @@ export default function PropertyDetailScreen() {
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [docBusyId, setDocBusyId] = useState<string | number | null>(null);
+  const [addDocType, setAddDocType] = useState<ParcelleDocumentType>('titre_foncier');
 
   const [unlockCheckoutOpen, setUnlockCheckoutOpen] = useState(false);
   const [visitCheckoutOpen, setVisitCheckoutOpen] = useState(false);
+  const [submittingFreeVisit, setSubmittingFreeVisit] = useState(false);
   const [pendingVisitDate, setPendingVisitDate] = useState(() => formatLocalFutureDate(1, 10));
   const [visitDateError, setVisitDateError] = useState<string | null>(null);
 
@@ -122,23 +149,184 @@ export default function PropertyDetailScreen() {
     : '';
 
   const isOwnProperty = Boolean(property && user && String(property.user_id) === String(user.id));
+  const canManageDocuments = Boolean(
+    isAuthenticated && property && (isOwnProperty || isSuperAdmin || hasRole('Admin'))
+  );
   const statusDisplay = property ? getStatusDisplay(property.status) : null;
+
+  const formatDocSize = (bytes?: number | null): string => {
+    if (!bytes || bytes <= 0) return '';
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  };
+
+  const appendPickedDocToFormData = async (
+    formData: FormData,
+    field: string,
+    file: { uri: string; name: string; mimeType: string }
+  ) => {
+    if (Platform.OS === 'web') {
+      const response = await fetch(file.uri);
+      const blob = await response.blob();
+      formData.append(field, blob, file.name);
+    } else {
+      formData.append(field, {
+        uri: file.uri,
+        name: file.name,
+        type: file.mimeType,
+      } as any);
+    }
+  };
+
+  const handleOpenDocument = async (doc: PropertyDocumentItem, inline: boolean) => {
+    if (!property) return;
+    setDocBusyId(`open-${doc.id}`);
+    try {
+      const res = await propertyDocumentsApi.openSecureDocument(property.id, doc.id, {
+        inline,
+        fileName: doc.original_name || doc.nom || `document_${doc.id}`,
+      });
+      if (!res.success) {
+        showMessage('Document', res.message || "Impossible d'ouvrir ce document.");
+      }
+    } finally {
+      setDocBusyId(null);
+    }
+  };
+
+  const handleAddDocument = async (docType: ParcelleDocumentType) => {
+    if (!property) return;
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'image/*'],
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets?.length) return;
+    const file = picked.assets[0];
+    setDocBusyId(`add-${docType}`);
+    try {
+      const fd = new FormData();
+      fd.append('document_type', docType);
+      await appendPickedDocToFormData(fd, 'file', {
+        uri: file.uri,
+        name: file.name || `${docType}.pdf`,
+        mimeType: file.mimeType || 'application/pdf',
+      });
+      const res = await propertyDocumentsApi.upload(property.id, fd);
+      if (!res.success) {
+        showMessage('Erreur', res.message || "Impossible d'ajouter ce document.");
+        return;
+      }
+      if (res.data?.documents) {
+        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
+      } else {
+        await loadDetail();
+      }
+      showMessage('Document ajouté', res.message || 'Le document a été enregistré avec succès.');
+    } finally {
+      setDocBusyId(null);
+    }
+  };
+
+  const handleReplaceDocument = async (doc: PropertyDocumentItem) => {
+    if (!property) return;
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'image/*'],
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    if (picked.canceled || !picked.assets?.length) return;
+    const file = picked.assets[0];
+    setDocBusyId(`replace-${doc.id}`);
+    try {
+      const fd = new FormData();
+      if (doc.document_type) fd.append('document_type', doc.document_type);
+      await appendPickedDocToFormData(fd, 'file', {
+        uri: file.uri,
+        name: file.name || `document_${doc.id}.pdf`,
+        mimeType: file.mimeType || 'application/pdf',
+      });
+      const res = await propertyDocumentsApi.replace(property.id, doc.id, fd);
+      if (!res.success) {
+        showMessage('Erreur', res.message || 'Impossible de remplacer ce document.');
+        return;
+      }
+      if (res.data?.documents) {
+        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
+      } else {
+        await loadDetail();
+      }
+      showMessage('Document remplacé', res.message || 'Le document a été remplacé avec succès.');
+    } finally {
+      setDocBusyId(null);
+    }
+  };
+
+  const handleDeleteDocument = async (doc: PropertyDocumentItem) => {
+    if (!property) return;
+    const label = doc.document_label || (doc.document_type || 'Document').replace(/_/g, ' ');
+    const ok = await confirmDialog(
+      'Supprimer ce document ?',
+      `Voulez-vous supprimer « ${label} » de cette fiche ?`,
+      'Supprimer',
+      'Annuler'
+    );
+    if (!ok) return;
+    setDocBusyId(`delete-${doc.id}`);
+    try {
+      const res = await propertyDocumentsApi.remove(property.id, doc.id);
+      if (!res.success) {
+        showMessage('Erreur', res.message || 'Impossible de supprimer ce document.');
+        return;
+      }
+      if (res.data?.documents) {
+        setProperty((prev) => (prev ? { ...prev, documents: res.data!.documents } : prev));
+      } else {
+        await loadDetail();
+      }
+      showMessage('Document supprimé', res.message || 'Document supprimé avec succès.');
+    } finally {
+      setDocBusyId(null);
+    }
+  };
+  const effectivePaymentsEnabled = paymentsEnabled && property?.payments_enabled !== false;
   const unlockFee = property?.unlock_fee ?? tarifs?.deblocage_coordonnees;
   const visitFee = property?.visit_fee ?? tarifs?.visite;
 
-  const handleStartVisitCheckout = () => {
+  const handleStartVisitCheckout = async () => {
     setVisitDateError(null);
     if (!isAuthenticated) {
       openAuthModal('login');
       return;
     }
-    if (isOwnProperty) {
+    if (isOwnProperty || !property) {
       showMessage('Action impossible', 'Vous ne pouvez pas demander une visite sur votre propre annonce.');
       return;
     }
     const trimmed = pendingVisitDate.trim();
     if (!trimmed || !isFutureDateString(trimmed)) {
       setVisitDateError('Veuillez saisir une date et heure future valide (ex: 2026-12-01 10:00).');
+      return;
+    }
+    if (!effectivePaymentsEnabled) {
+      setSubmittingFreeVisit(true);
+      try {
+        const res = await visitesApi.requestVisit({
+          property_id: property.id,
+          scheduled_date: trimmed,
+        });
+        if (!res.success) {
+          showMessage('Erreur', res.message || "Impossible d'enregistrer la visite.");
+          return;
+        }
+        showMessage(
+          'Visite enregistrée',
+          res.message || 'Votre demande de visite physique a bien été enregistrée.'
+        );
+        router.push((isAgentMobilier && !isAdminStaff ? '/agent-space' : '/client?tab=visites') as any);
+      } finally {
+        setSubmittingFreeVisit(false);
+      }
       return;
     }
     setVisitCheckoutOpen(true);
@@ -180,6 +368,7 @@ export default function PropertyDetailScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{ flex: 1 }}>
         <ScrollView
+          ref={scrollViewRef}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
@@ -246,9 +435,29 @@ export default function PropertyDetailScreen() {
                   <View style={styles.priceRow}>
                     <Text style={[styles.priceText, { color: theme.primary }]}>
                       {formatFcfa(property.prix)}
-                      {property.transaction_type === 'location' ? '/mois' : ''}
+                      {property.transaction_type === 'location'
+                        ? formatRentalPeriodSuffix(property.rental_period)
+                        : ''}
                     </Text>
                     <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                      <View
+                        style={[
+                          styles.pill,
+                          {
+                            backgroundColor:
+                              property.transaction_type === 'location' ? '#CCFBF1' : '#FEF3C7',
+                          },
+                        ]}>
+                        <Text
+                          style={{
+                            color:
+                              property.transaction_type === 'location' ? '#0F766E' : '#92400E',
+                            fontSize: 11,
+                            fontWeight: '800',
+                          }}>
+                          {property.transaction_type === 'location' ? 'À LOUER' : 'À VENDRE'}
+                        </Text>
+                      </View>
                       {property.is_negotiable && (
                         <View style={[styles.pill, { backgroundColor: theme.badgeGoldBg }]}>
                           <Text style={{ color: theme.badgeGoldText, fontSize: 11, fontWeight: '800' }}>
@@ -275,14 +484,36 @@ export default function PropertyDetailScreen() {
 
                   <View style={styles.specsGrid}>
                     <SpecBadge label="Type" value={property.type.toUpperCase()} theme={theme} />
+                    <SpecBadge
+                      label="Opération"
+                      value={property.transaction_type === 'location' ? 'Location' : 'Vente'}
+                      theme={theme}
+                    />
                     {property.surface && Number(property.surface) > 0 ? (
                       <SpecBadge label="Surface" value={`${property.surface} m²`} theme={theme} />
                     ) : null}
                     {property.nombres_chambres ? (
                       <SpecBadge label="Chambres" value={`${property.nombres_chambres}`} theme={theme} />
                     ) : null}
+                    {property.parcelle_usage ? (
+                      <SpecBadge label="Usage" value={property.parcelle_usage} theme={theme} />
+                    ) : null}
+                    {property.transaction_type === 'location' && property.rental_period ? (
+                      <SpecBadge
+                        label="Périodicité"
+                        value={formatRentalPeriodLabel(property.rental_period)}
+                        theme={theme}
+                      />
+                    ) : null}
                     {property.transaction_type === 'location' && property.avance_mois ? (
                       <SpecBadge label="Avance" value={`${property.avance_mois} mois`} theme={theme} />
+                    ) : null}
+                    {property.transaction_type === 'location' && property.rental_duration_min ? (
+                      <SpecBadge
+                        label="Durée min."
+                        value={`${property.rental_duration_min} mois`}
+                        theme={theme}
+                      />
                     ) : null}
                   </View>
                 </View>
@@ -366,6 +597,17 @@ export default function PropertyDetailScreen() {
                       </View>
                     ) : null}
 
+                    {property.transaction_type === 'location' && property.rental_conditions ? (
+                      <View style={[styles.infoHighlight, { backgroundColor: theme.backgroundElement }]}>
+                        <Text style={[styles.docHeader, { color: theme.text }]}>
+                          Modalités de location
+                        </Text>
+                        <Text style={[styles.detailLine, { color: theme.text }]}>
+                          {property.rental_conditions}
+                        </Text>
+                      </View>
+                    ) : null}
+
                     {property.description ? (
                       <View style={{ gap: 4, marginTop: 4 }}>
                         <Text style={[styles.docHeader, { color: theme.text }]}>Description</Text>
@@ -416,32 +658,233 @@ export default function PropertyDetailScreen() {
                       </View>
                     )}
 
-                    {/* Documents légaux */}
-                    {property.documents && property.documents.length > 0 ? (
-                      <View style={{ gap: 8, marginTop: 6 }}>
+                    {/* Documents administratifs (consultation, téléchargement & gestion post-publication) */}
+                    {(property.documents && property.documents.length > 0) ||
+                    canManageDocuments ||
+                    property.type === 'parcelle' ? (
+                      <View
+                        onLayout={(e) => {
+                          docsSectionYRef.current = e.nativeEvent.layout.y;
+                          if (section === 'documents' && !didAutoScrollRef.current) {
+                            didAutoScrollRef.current = true;
+                            setTimeout(() => {
+                              scrollViewRef.current?.scrollTo({
+                                y: Math.max(0, docsSectionYRef.current + 360),
+                                animated: true,
+                              });
+                            }, 180);
+                          }
+                        }}
+                        style={{
+                          gap: 10,
+                          marginTop: 8,
+                          ...(section === 'documents'
+                            ? {
+                                borderWidth: 1.5,
+                                borderColor: theme.primary,
+                                borderRadius: 14,
+                                padding: 12,
+                              }
+                            : {}),
+                        }}>
                         <Text style={[styles.docHeader, { color: theme.text }]}>
-                          Documents justificatifs ({property.documents.length}) :
+                          Documents administratifs ({property.documents?.length ?? 0})
                         </Text>
-                        {property.documents.map((doc) => {
-                          const docUrl = resolveStorageUrl(
-                            doc.document_url || doc.url_consultation,
-                            storageBaseUrl
-                          );
-                          return (
+
+                        {property.documents && property.documents.length > 0 ? (
+                          property.documents.map((doc) => {
+                            const label =
+                              doc.document_label ||
+                              PARCELLE_DOCUMENT_OPTIONS.find(
+                                (o) => o.key === (doc.document_type || doc.type)
+                              )?.label ||
+                              (doc.document_type || doc.type || 'Document')
+                                .replace(/_/g, ' ')
+                                .toUpperCase();
+                            const sizeText = formatDocSize(doc.file_size);
+                            const isBusy =
+                              docBusyId === `open-${doc.id}` ||
+                              docBusyId === `replace-${doc.id}` ||
+                              docBusyId === `delete-${doc.id}`;
+
+                            return (
+                              <View
+                                key={doc.id}
+                                style={[
+                                  styles.docRow,
+                                  {
+                                    borderColor: theme.cardBorder,
+                                    flexWrap: 'wrap',
+                                    backgroundColor: theme.backgroundElement,
+                                  },
+                                ]}>
+                                <FileText size={16} color={theme.primary} strokeWidth={2} />
+                                <View style={{ flex: 1, minWidth: 140 }}>
+                                  <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13 }}>
+                                    {label}
+                                  </Text>
+                                  <Text
+                                    numberOfLines={1}
+                                    style={{ color: theme.textSecondary, fontSize: 11, marginTop: 1 }}>
+                                    {doc.original_name || doc.nom || 'Pièce justificative'}
+                                    {sizeText ? ` • ${sizeText}` : ''}
+                                  </Text>
+                                </View>
+
+                                {isBusy ? (
+                                  <ActivityIndicator size="small" color={theme.primary} />
+                                ) : (
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <Pressable
+                                      onPress={() => void handleOpenDocument(doc, true)}
+                                      style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        paddingHorizontal: 9,
+                                        paddingVertical: 6,
+                                        borderRadius: 8,
+                                        backgroundColor: theme.primaryLight,
+                                      }}>
+                                      <Eye size={13} color={theme.primaryDark} strokeWidth={2.2} />
+                                      <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 11 }}>
+                                        Consulter
+                                      </Text>
+                                    </Pressable>
+
+                                    <Pressable
+                                      onPress={() => void handleOpenDocument(doc, false)}
+                                      style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        paddingHorizontal: 9,
+                                        paddingVertical: 6,
+                                        borderRadius: 8,
+                                        borderWidth: 1,
+                                        borderColor: theme.cardBorder,
+                                        backgroundColor: theme.cardBackground,
+                                      }}>
+                                      <Download size={13} color={theme.text} strokeWidth={2.2} />
+                                      <Text style={{ color: theme.text, fontWeight: '700', fontSize: 11 }}>
+                                        Télécharger
+                                      </Text>
+                                    </Pressable>
+
+                                    {canManageDocuments && (
+                                      <>
+                                        <Pressable
+                                          onPress={() => void handleReplaceDocument(doc)}
+                                          style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            paddingHorizontal: 9,
+                                            paddingVertical: 6,
+                                            borderRadius: 8,
+                                            backgroundColor: '#FEF3C7',
+                                          }}>
+                                          <RefreshCw size={12} color="#92400E" strokeWidth={2.2} />
+                                          <Text style={{ color: '#92400E', fontWeight: '800', fontSize: 11 }}>
+                                            Remplacer
+                                          </Text>
+                                        </Pressable>
+
+                                        <Pressable
+                                          onPress={() => void handleDeleteDocument(doc)}
+                                          style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            paddingHorizontal: 9,
+                                            paddingVertical: 6,
+                                            borderRadius: 8,
+                                            backgroundColor: '#FEE2E2',
+                                          }}>
+                                          <Trash2 size={12} color="#B91C1C" strokeWidth={2.2} />
+                                          <Text style={{ color: '#B91C1C', fontWeight: '800', fontSize: 11 }}>
+                                            Supprimer
+                                          </Text>
+                                        </Pressable>
+                                      </>
+                                    )}
+                                  </View>
+                                )}
+                              </View>
+                            );
+                          })
+                        ) : (
+                          <Text style={[styles.detailLine, { color: theme.textSecondary }]}>
+                            Aucun document administratif joint pour le moment (documents facultatifs).
+                          </Text>
+                        )}
+
+                        {/* Ajout post-publication de documents (pour auteur / Super Admin / Admin) */}
+                        {canManageDocuments && (
+                          <View
+                            style={{
+                              borderWidth: 1,
+                              borderStyle: 'dashed',
+                              borderColor: theme.primary,
+                              borderRadius: 12,
+                              padding: 12,
+                              gap: 8,
+                              marginTop: 4,
+                            }}>
+                            <Text style={{ color: theme.text, fontSize: 12, fontWeight: '800' }}>
+                              Ajouter un document administratif (facultatif)
+                            </Text>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                              {PARCELLE_DOCUMENT_OPTIONS.map((opt) => {
+                                const active = addDocType === opt.key;
+                                return (
+                                  <Pressable
+                                    key={opt.key}
+                                    onPress={() => setAddDocType(opt.key)}
+                                    style={{
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 6,
+                                      borderRadius: 10,
+                                      borderWidth: 1,
+                                      backgroundColor: active ? theme.primary : theme.backgroundElement,
+                                      borderColor: active ? theme.primary : theme.cardBorder,
+                                    }}>
+                                    <Text
+                                      style={{
+                                        color: active ? '#FFFFFF' : theme.text,
+                                        fontSize: 11,
+                                        fontWeight: '700',
+                                      }}>
+                                      {opt.label}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
                             <Pressable
-                              key={doc.id}
-                              onPress={() => docUrl && void WebBrowser.openBrowserAsync(docUrl)}
-                              style={[styles.docRow, { borderColor: theme.cardBorder }]}>
-                              <FileText size={16} color={theme.primary} strokeWidth={2} />
-                              <Text style={{ color: theme.text, fontWeight: '700', flex: 1 }}>
-                                {(doc.document_type || doc.type || 'Document').replace(/_/g, ' ').toUpperCase()}
-                              </Text>
-                              <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 12 }}>
-                                Ouvrir
+                              disabled={docBusyId !== null}
+                              onPress={() => void handleAddDocument(addDocType)}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 8,
+                                paddingVertical: 10,
+                                paddingHorizontal: 14,
+                                borderRadius: 10,
+                                backgroundColor: theme.primaryLight,
+                              }}>
+                              <Upload size={15} color={theme.primaryDark} strokeWidth={2.2} />
+                              <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 12 }}>
+                                {docBusyId === `add-${addDocType}`
+                                  ? 'Envoi en cours...'
+                                  : `Joindre « ${
+                                      PARCELLE_DOCUMENT_OPTIONS.find((o) => o.key === addDocType)?.label
+                                    } »`}
                               </Text>
                             </Pressable>
-                          );
-                        })}
+                          </View>
+                        )}
                       </View>
                     ) : null}
                   </View>
@@ -504,18 +947,40 @@ export default function PropertyDetailScreen() {
                     {visitDateError ? <Text style={styles.dateError}>{visitDateError}</Text> : null}
                   </View>
 
+                  {!effectivePaymentsEnabled && (
+                    <View
+                      style={{
+                        backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                        borderColor: 'rgba(253, 230, 138, 0.45)',
+                        borderWidth: 1,
+                        borderRadius: 12,
+                        padding: 10,
+                      }}>
+                      <Text style={{ color: '#FDE68A', fontSize: 12, fontWeight: '700', lineHeight: 17 }}>
+                        {paymentsDisabledMessage} Vous pouvez planifier votre visite sans règlement en ligne.
+                      </Text>
+                    </View>
+                  )}
+
                   <Pressable
-                    onPress={handleStartVisitCheckout}
-                    disabled={isOwnProperty}
+                    onPress={() => void handleStartVisitCheckout()}
+                    disabled={isOwnProperty || submittingFreeVisit}
                     style={[
                       styles.goldActionBtn,
-                      { backgroundColor: '#F59E0B', opacity: isOwnProperty ? 0.5 : 1 },
+                      {
+                        backgroundColor: '#F59E0B',
+                        opacity: isOwnProperty || submittingFreeVisit ? 0.5 : 1,
+                      },
                     ]}>
                     <Calendar size={16} color="#0F172A" strokeWidth={2.2} />
                     <Text style={styles.goldActionText}>
                       {isOwnProperty
                         ? 'Votre propre annonce'
-                        : visitFee !== undefined
+                        : submittingFreeVisit
+                        ? 'Enregistrement en cours...'
+                        : !effectivePaymentsEnabled
+                        ? 'Demander une visite (sans paiement)'
+                        : visitFee !== undefined && visitFee > 0
                         ? `Demander une visite (${visitFee} F CFA)`
                         : 'Demander une visite physique'}
                     </Text>
@@ -551,8 +1016,8 @@ export default function PropertyDetailScreen() {
         </KeyboardAvoidingView>
       )}
 
-      {/* Unlock Checkout (50 FCFA / dynamique) */}
-      {property && (
+      {/* Unlock Checkout (50 FCFA / dynamique — uniquement si paiements activés) */}
+      {property && effectivePaymentsEnabled && (
         <KkiapayCheckoutModal
           visible={unlockCheckoutOpen}
           operationType="deblocage_coordonnees"
@@ -576,8 +1041,8 @@ export default function PropertyDetailScreen() {
         />
       )}
 
-      {/* Visit Checkout (500 FCFA / dynamique) */}
-      {property && (
+      {/* Visit Checkout (500 FCFA / dynamique — uniquement si paiements activés) */}
+      {property && effectivePaymentsEnabled && (
         <KkiapayCheckoutModal
           visible={visitCheckoutOpen}
           operationType="visite"

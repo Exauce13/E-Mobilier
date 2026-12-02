@@ -40,7 +40,27 @@ import { usePlatformConfig } from '@/context/platform-config-context';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { proprietesApi } from '@/services/api';
-import type { PaymentOperationType } from '@/types/api';
+import {
+  PARCELLE_DOCUMENT_OPTIONS,
+  type ParcelleDocumentType,
+  type PaymentOperationType,
+  type RentalPeriodBackend,
+} from '@/types/api';
+
+const RENTAL_PERIOD_OPTIONS: { key: RentalPeriodBackend; label: string; priceLabel: string }[] = [
+  { key: 'mensuel', label: 'Mensuel', priceLabel: 'Loyer mensuel (F CFA) *' },
+  { key: 'trimestriel', label: 'Trimestriel', priceLabel: 'Loyer trimestriel (F CFA) *' },
+  { key: 'semestriel', label: 'Semestriel', priceLabel: 'Loyer semestriel (F CFA) *' },
+  { key: 'annuel', label: 'Annuel', priceLabel: 'Loyer annuel (F CFA) *' },
+];
+
+const PARCELLE_USAGE_OPTIONS = [
+  'Résidentiel',
+  'Commercial',
+  'Agricole',
+  'Stockage / Entrepôt',
+  'Polyvalent',
+];
 
 const MAX_PHOTO_SIZE_BYTES = 12 * 1024 * 1024; // 12 Mo
 const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo
@@ -62,10 +82,11 @@ type PickedAsset = {
 };
 
 export type SaleDocumentCategory =
-  | 'titre_foncier'
   | 'convention_vente'
-  | 'attestation_recasement'
   | 'permis_habiter'
+  | 'attestation_recasement'
+  | 'titre_foncier'
+  | 'certificat_etat_lieux'
   | 'plan_cadastral'
   | 'autre';
 
@@ -96,15 +117,16 @@ type PublishFieldErrors = Partial<
 >;
 
 interface PublishPropertyFormProps {
-  mode: 'client' | 'agent';
+  mode: 'client' | 'agent' | 'admin';
   bottomPadding?: number;
 }
 
 const SALE_DOCUMENT_OPTIONS: { key: SaleDocumentCategory; label: string }[] = [
-  { key: 'titre_foncier', label: 'Titre foncier' },
   { key: 'convention_vente', label: 'Convention de vente' },
-  { key: 'attestation_recasement', label: 'Attestation de recasement' },
   { key: 'permis_habiter', label: "Permis d'habiter" },
+  { key: 'attestation_recasement', label: 'Attestation de recasement' },
+  { key: 'titre_foncier', label: 'Titre foncier' },
+  { key: 'certificat_etat_lieux', label: "Certificat d'État des lieux (CEC)" },
   { key: 'plan_cadastral', label: 'Plan cadastral' },
   { key: 'autre', label: 'Autres documents justificatifs' },
 ];
@@ -125,6 +147,10 @@ function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+function makeFallbackDocName(idx: number): string {
+  return `document_${Date.now()}_${idx}.pdf`;
 }
 
 function getDocumentLabel(docType: SaleDocumentCategory): string {
@@ -152,16 +178,22 @@ async function appendFileToFormData(
 export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropertyFormProps) {
   const theme = useTheme();
   const { isSmallMobile, twoColLayout, horizontalPadding, getGridItemWidth } = useResponsive();
-  const { isAuthenticated, openAuthModal, isAgentMobilier, isAdminStaff } = useAuth();
-  const { tarifs } = usePlatformConfig();
+  const { user, isAuthenticated, openAuthModal, isAgentMobilier, isAdminStaff } = useAuth();
+  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
 
   const isAgentView = mode === 'agent';
+  const publisherRoleLabel = useMemo(() => {
+    if (user?.roles && user.roles.length > 0) return user.roles[0];
+    if (isAdminStaff) return 'Administration';
+    if (isAgentMobilier) return 'Agent mobilier';
+    return 'Client';
+  }, [user?.roles, isAdminStaff, isAgentMobilier]);
 
   const publicationFee = useMemo(() => {
-    if (isAdminStaff) return 0;
+    if (!paymentsEnabled || isAdminStaff) return 0;
     if (isAgentMobilier) return tarifs?.post_agent ?? null;
     return tarifs?.post_client ?? null;
-  }, [isAdminStaff, isAgentMobilier, tarifs]);
+  }, [paymentsEnabled, isAdminStaff, isAgentMobilier, tarifs]);
 
   const paymentOperationType: PaymentOperationType = isAgentMobilier
     ? 'publication_agent'
@@ -178,6 +210,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
   const [surface, setSurface] = useState('');
   const [chambres, setChambres] = useState('2');
   const [avanceMois, setAvanceMois] = useState('3');
+  const [rentalPeriod, setRentalPeriod] = useState<RentalPeriodBackend>('mensuel');
+  const [rentalDurationMin, setRentalDurationMin] = useState('');
+  const [rentalConditions, setRentalConditions] = useState('');
+  const [parcelleUsage, setParcelleUsage] = useState('');
   const [prix, setPrix] = useState('');
   const [isNegotiable, setIsNegotiable] = useState(true);
   const [agentMandateRef, setAgentMandateRef] = useState('');
@@ -207,14 +243,11 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
   const handleSelectType = (nextType: 'parcelle' | 'maison' | 'chambre') => {
     setPropertyType(nextType);
-    if (nextType === 'parcelle' && transactionType === 'location') {
-      setTransactionType('vente');
-    }
     if (nextType === 'chambre' && transactionType === 'location') {
       setSurface('');
       setErrors((prev) => ({ ...prev, transaction: undefined, surface: undefined }));
     } else {
-      setErrors((prev) => ({ ...prev, transaction: undefined }));
+      setErrors((prev) => ({ ...prev, transaction: undefined, documents: undefined }));
     }
   };
 
@@ -292,8 +325,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     }
   };
 
-  const pickLegalDocument = async () => {
-    if (documents.length >= MAX_DOCS_COUNT) {
+  const pickLegalDocument = async (forcedDocType?: SaleDocumentCategory, replaceExistingOfType = false) => {
+    const targetDocType = forcedDocType ?? selectedDocType;
+
+    if (!replaceExistingOfType && documents.length >= MAX_DOCS_COUNT) {
       setErrors((prev) => ({
         ...prev,
         documents: `Limite atteinte : maximum ${MAX_DOCS_COUNT} documents justificatifs.`,
@@ -303,23 +338,27 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
     const res = await DocumentPicker.getDocumentAsync({
       type: ['application/pdf', 'image/*'],
-      multiple: true,
+      multiple: !replaceExistingOfType,
       copyToCacheDirectory: true,
     });
     if (res.canceled || !res.assets?.length) return;
 
     const rejectedReasons: string[] = [];
     const validDocs: PickedDocument[] = [];
-    let currentCount = documents.length;
+    let currentCount = replaceExistingOfType
+      ? documents.filter((d) => d.docType !== targetDocType).length
+      : documents.length;
 
-    for (let idx = 0; idx < res.assets.length; idx++) {
-      const file = res.assets[idx];
+    const assetsToProcess = replaceExistingOfType ? [res.assets[0]] : res.assets;
+
+    for (let idx = 0; idx < assetsToProcess.length; idx++) {
+      const file = assetsToProcess[idx];
       if (currentCount >= MAX_DOCS_COUNT) {
         rejectedReasons.push(`Limite atteinte : maximum ${MAX_DOCS_COUNT} documents.`);
         break;
       }
 
-      const name = file.name || `document_${Date.now()}_${idx}.pdf`;
+      const name = file.name || makeFallbackDocName(idx);
       const mimeType = file.mimeType || 'application/pdf';
       const ext = getFileExtension(name, mimeType);
       const size = file.size;
@@ -338,14 +377,18 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         name,
         mimeType,
         size,
-        docType: selectedDocType,
+        docType: targetDocType,
         isImage: mimeType.startsWith('image/') || ['jpg', 'jpeg', 'png'].includes(ext),
       });
       currentCount++;
     }
 
     if (validDocs.length > 0) {
-      setDocuments((prev) => [...prev, ...validDocs]);
+      setDocuments((prev) =>
+        replaceExistingOfType
+          ? [...prev.filter((d) => d.docType !== targetDocType), ...validDocs]
+          : [...prev, ...validDocs]
+      );
     }
     if (rejectedReasons.length > 0) {
       setErrors((prev) => ({ ...prev, documents: rejectedReasons[0] }));
@@ -356,9 +399,6 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
   const validateForm = (): PublishFieldErrors => {
     const next: PublishFieldErrors = {};
-    if (propertyType === 'parcelle' && transactionType === 'location') {
-      next.transaction = 'Une parcelle ne peut pas être mise en location. Sélectionnez « Vendre ».';
-    }
     if (!commune.trim() || commune.trim().length < 2) {
       next.commune = 'La commune est obligatoire (au moins 2 caractères).';
     }
@@ -380,19 +420,20 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     if (!prix.trim() || Number(prix) <= 0) {
       next.prix = 'Indiquez un prix valide en F CFA.';
     }
-    if (transactionType === 'location' && (!avanceMois.trim() || Number(avanceMois) < 0)) {
+    if (
+      transactionType === 'location' &&
+      propertyType !== 'parcelle' &&
+      (!avanceMois.trim() || Number(avanceMois) < 0)
+    ) {
       next.avanceMois = "Indiquez le nombre de mois d'avance.";
     }
     if (medias.length === 0) {
       next.medias = 'Ajoutez au moins une photo ou une vidéo du bien.';
     }
-    if (
-      transactionType === 'vente' &&
-      (propertyType === 'parcelle' || propertyType === 'maison') &&
-      documents.length === 0
-    ) {
+    // Pour les parcelles, tous les documents administratifs sont facultatifs (0 à 5 documents).
+    if (transactionType === 'vente' && propertyType === 'maison' && documents.length === 0) {
       next.documents =
-        "Pour vendre une maison ou une parcelle, ajoutez au moins un document justificatif (Titre foncier, Permis d'habiter, Plan cadastral ou autre).";
+        "Pour vendre une maison, ajoutez au moins un document justificatif (Titre foncier, Permis d'habiter, Convention de vente ou autre).";
     }
     return next;
   };
@@ -421,6 +462,18 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         'avance_mois',
         transactionType === 'location' ? String(Number(avanceMois) || 0) : '0'
       );
+      if (transactionType === 'location') {
+        formData.append('rental_period', rentalPeriod);
+        if (rentalDurationMin.trim() && Number(rentalDurationMin) > 0) {
+          formData.append('rental_duration_min', String(Number(rentalDurationMin)));
+        }
+        if (rentalConditions.trim()) {
+          formData.append('rental_conditions', rentalConditions.trim());
+        }
+      }
+      if (propertyType === 'parcelle' && parcelleUsage.trim()) {
+        formData.append('parcelle_usage', parcelleUsage.trim());
+      }
       formData.append('prix', String(Number(prix)));
       formData.append('is_negotiable', isNegotiable ? '1' : '0');
 
@@ -437,7 +490,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         await appendFileToFormData(formData, field, m);
       }
 
-      if (transactionType === 'vente') {
+      if (documents.length > 0) {
         for (let idx = 0; idx < documents.length; idx++) {
           const doc = documents[idx];
           await appendFileToFormData(formData, `documents[${idx}]`, doc);
@@ -465,6 +518,9 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
       setLocationDetails('');
       setSurface('');
       setPrix('');
+      setRentalDurationMin('');
+      setRentalConditions('');
+      setParcelleUsage('');
       setAgentMandateRef('');
       setDescription('');
       setMedias([]);
@@ -490,7 +546,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
       setGlobalError('Veuillez corriger les champs signalés en rouge.');
       return;
     }
-    if (publicationFee === null || publicationFee > 0) {
+    if (paymentsEnabled && (publicationFee === null || publicationFee > 0)) {
       setCheckoutVisible(true);
     } else {
       void submitPropertyToBackend();
@@ -559,19 +615,33 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               </View>
               <Text style={styles.feeTitle}>Mettre un bien à louer ou à vendre</Text>
               <Text style={styles.feeSub}>
-                Tarif appliqué ({isAdminStaff ? 'Admin' : isAgentMobilier ? 'Agent mobilier' : 'Client'}) :{' '}
-                <Text style={{ color: '#FDE68A', fontWeight: '900' }}>
-                  {publicationFee === 0
-                    ? 'Gratuit'
-                    : publicationFee !== null
-                    ? `${publicationFee} F CFA via Kkiapay`
-                    : 'Tarif officiel via Kkiapay'}
-                </Text>
+                {!paymentsEnabled ? (
+                  <Text style={{ color: '#FDE68A', fontWeight: '800' }}>
+                    {paymentsDisabledMessage} Publication accessible sans paiement.
+                  </Text>
+                ) : (
+                  <>
+                    Tarif appliqué ({publisherRoleLabel}) :{' '}
+                    <Text style={{ color: '#FDE68A', fontWeight: '900' }}>
+                      {publicationFee === 0
+                        ? 'Gratuit'
+                        : publicationFee !== null
+                        ? `${publicationFee} F CFA via Kkiapay`
+                        : 'Tarif officiel via Kkiapay'}
+                    </Text>
+                  </>
+                )}
               </Text>
             </View>
             <Pressable
               onPress={() =>
-                router.push((isAgentMobilier && !isAdminStaff ? '/agent-space' : '/client?tab=annonces') as any)
+                router.push(
+                  (isAdminStaff
+                    ? '/my-properties'
+                    : isAgentMobilier
+                    ? '/agent-space'
+                    : '/client?tab=annonces') as any
+                )
               }
               style={styles.bannerLinkBtn}>
               <Text style={styles.bannerLinkText}>Mes annonces</Text>
@@ -628,7 +698,6 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                 <Text style={[styles.label, { color: theme.text }]}>Type de transaction *</Text>
                 <View style={styles.txCardsRow}>
                   <Pressable
-                    disabled={propertyType === 'parcelle'}
                     onPress={() => {
                       setTransactionType('location');
                       if (propertyType === 'chambre') {
@@ -645,7 +714,6 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                             : theme.backgroundElement,
                         borderColor:
                           transactionType === 'location' ? theme.primary : theme.cardBorder,
-                        opacity: propertyType === 'parcelle' ? 0.45 : 1,
                       },
                     ]}>
                     <KeyRound
@@ -972,7 +1040,8 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               <View style={styles.fieldGroup}>
                 <Text style={[styles.label, { color: theme.text }]}>
                   {transactionType === 'location'
-                    ? 'Loyer mensuel (F CFA) *'
+                    ? RENTAL_PERIOD_OPTIONS.find((o) => o.key === rentalPeriod)?.priceLabel ||
+                      'Prix de location (F CFA) *'
                     : 'Prix de vente (F CFA) *'}
                 </Text>
                 <TextInput
@@ -998,7 +1067,9 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
               {transactionType === 'location' && (
                 <View style={styles.fieldGroup}>
-                  <Text style={[styles.label, { color: theme.text }]}>Avance (mois) *</Text>
+                  <Text style={[styles.label, { color: theme.text }]}>
+                    {propertyType === 'parcelle' ? 'Avance (mois, optionnel)' : 'Avance (mois) *'}
+                  </Text>
                   <TextInput
                     style={[
                       styles.input,
@@ -1008,7 +1079,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                         borderColor: errors.avanceMois ? '#DC2626' : theme.cardBorder,
                       },
                     ]}
-                    placeholder="Ex: 3"
+                    placeholder={propertyType === 'parcelle' ? 'Ex: 0 ou 3' : 'Ex: 3'}
                     placeholderTextColor={theme.textSecondary}
                     keyboardType="numeric"
                     value={avanceMois}
@@ -1023,6 +1094,121 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                 </View>
               )}
             </View>
+
+            {/* Modalités spécifiques pour la location (en particulier parcelle en location) */}
+            {transactionType === 'location' && (
+              <View style={{ gap: 12 }}>
+                <View style={twoColLayout ? styles.twoCol : styles.oneCol}>
+                  <View style={styles.fieldGroup}>
+                    <Text style={[styles.label, { color: theme.text }]}>Périodicité du loyer</Text>
+                    <View style={styles.rowWrap}>
+                      {RENTAL_PERIOD_OPTIONS.map((opt) => {
+                        const active = rentalPeriod === opt.key;
+                        return (
+                          <Pressable
+                            key={opt.key}
+                            onPress={() => setRentalPeriod(opt.key)}
+                            style={[
+                              styles.pill,
+                              {
+                                backgroundColor: active ? theme.primary : theme.backgroundElement,
+                                borderColor: active ? theme.primary : theme.cardBorder,
+                              },
+                            ]}>
+                            <Text
+                              style={{
+                                color: active ? '#FFFFFF' : theme.text,
+                                fontSize: 12,
+                                fontWeight: '700',
+                              }}>
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={[styles.label, { color: theme.text }]}>
+                      Durée minimale de location (mois, optionnel)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        {
+                          color: theme.text,
+                          backgroundColor: theme.backgroundElement,
+                          borderColor: theme.cardBorder,
+                        },
+                      ]}
+                      placeholder="Ex: 12"
+                      placeholderTextColor={theme.textSecondary}
+                      keyboardType="numeric"
+                      value={rentalDurationMin}
+                      onChangeText={setRentalDurationMin}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={[styles.label, { color: theme.text }]}>
+                    Modalités de location (caution, bail, conditions d’usage...)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.textArea,
+                      {
+                        color: theme.text,
+                        backgroundColor: theme.backgroundElement,
+                        borderColor: theme.cardBorder,
+                        minHeight: 72,
+                      },
+                    ]}
+                    placeholder="Ex: Bail renouvelable, caution de 2 mois, usage commercial ou agricole autorisé..."
+                    placeholderTextColor={theme.textSecondary}
+                    multiline
+                    value={rentalConditions}
+                    onChangeText={setRentalConditions}
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* Usage autorisé de la parcelle */}
+            {propertyType === 'parcelle' && (
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: theme.text }]}>
+                  Usage de la parcelle (optionnel)
+                </Text>
+                <View style={styles.rowWrap}>
+                  {PARCELLE_USAGE_OPTIONS.map((u) => {
+                    const active = parcelleUsage === u;
+                    return (
+                      <Pressable
+                        key={u}
+                        onPress={() => setParcelleUsage(active ? '' : u)}
+                        style={[
+                          styles.pill,
+                          {
+                            backgroundColor: active ? theme.primaryLight : theme.backgroundElement,
+                            borderColor: active ? theme.primary : theme.cardBorder,
+                          },
+                        ]}>
+                        <Text
+                          style={{
+                            color: active ? theme.primaryDark : theme.text,
+                            fontSize: 12,
+                            fontWeight: '700',
+                          }}>
+                          {u}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {isAgentView && (
               <View style={styles.fieldGroup}>
@@ -1172,8 +1358,120 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
             )}
           </View>
 
-          {/* 5. Documents justificatifs spécifiques à la VENTE (affichage dynamique) */}
-          {transactionType === 'vente' && (
+          {/* 5. Documents administratifs des PARCELLES (5 documents tous facultatifs, vente ET location) */}
+          {propertyType === 'parcelle' && (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.cardBackground,
+                  borderColor: errors.documents ? '#DC2626' : theme.cardBorder,
+                },
+              ]}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.inlineIconTitle}>
+                  <FileCheck2 size={18} color={theme.primary} strokeWidth={2.2} />
+                  <Text style={[styles.cardTitle, { color: theme.text }]}>
+                    5. Documents administratifs de la parcelle ({documents.length}) — Facultatif
+                  </Text>
+                </View>
+                <Text style={[styles.helperHint, { color: theme.primary }]}>
+                  0 à 5 documents
+                </Text>
+              </View>
+
+              <Text style={[styles.helperText, { color: theme.textSecondary }]}>
+                Tous ces documents sont facultatifs individuellement : vous pouvez publier sans
+                aucun document, avec un seul ou avec plusieurs (PDF, JPG, PNG — max 12 Mo par
+                fichier).
+              </Text>
+
+              <View style={{ gap: 10 }}>
+                {PARCELLE_DOCUMENT_OPTIONS.map((opt) => {
+                  const attached = documents.find((d) => d.docType === opt.key);
+                  return (
+                    <View
+                      key={opt.key}
+                      style={[
+                        styles.docPreviewRow,
+                        {
+                          backgroundColor: theme.backgroundElement,
+                          borderColor: attached ? theme.primary : theme.cardBorder,
+                          flexWrap: 'wrap',
+                        },
+                      ]}>
+                      <View
+                        style={[
+                          styles.docIconBox,
+                          {
+                            backgroundColor: attached ? theme.primaryLight : theme.cardBackground,
+                          },
+                        ]}>
+                        <FileText
+                          size={18}
+                          color={attached ? theme.primary : theme.textSecondary}
+                          strokeWidth={2}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 150 }}>
+                        <Text style={[styles.fileName, { color: theme.text }]}>
+                          {opt.label}{' '}
+                          <Text style={{ color: theme.textSecondary, fontWeight: '500', fontSize: 11 }}>
+                            (facultatif)
+                          </Text>
+                        </Text>
+                        {attached ? (
+                          <Text numberOfLines={1} style={[styles.docMeta, { color: theme.primary }]}>
+                            {attached.name}
+                            {attached.size ? ` • ${formatFileSize(attached.size)}` : ''}
+                          </Text>
+                        ) : (
+                          <Text style={[styles.docMeta, { color: theme.textSecondary }]}>
+                            Aucun fichier joint
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Pressable
+                          onPress={() => void pickLegalDocument(opt.key as ParcelleDocumentType, true)}
+                          style={[
+                            styles.pill,
+                            {
+                              backgroundColor: attached ? theme.cardBackground : theme.primaryLight,
+                              borderColor: theme.primary,
+                              paddingVertical: 6,
+                              paddingHorizontal: 11,
+                            },
+                          ]}>
+                          <Text style={{ color: theme.primaryDark, fontSize: 12, fontWeight: '800' }}>
+                            {attached ? 'Remplacer' : 'Joindre'}
+                          </Text>
+                        </Pressable>
+
+                        {attached ? (
+                          <Pressable
+                            onPress={() =>
+                              setDocuments((prev) => prev.filter((d) => d.docType !== opt.key))
+                            }
+                            style={styles.removeBtnRow}
+                            hitSlop={6}>
+                            <Trash2 size={14} color="#DC2626" strokeWidth={2.2} />
+                            <Text style={styles.removeText}>Retirer</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {errors.documents ? <Text style={styles.fieldError}>{errors.documents}</Text> : null}
+            </View>
+          )}
+
+          {/* 5. Documents justificatifs spécifiques à la VENTE (maisons & chambres) */}
+          {propertyType !== 'parcelle' && transactionType === 'vente' && (
             <View
               style={[
                 styles.card,
@@ -1186,7 +1484,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                 <View style={styles.inlineIconTitle}>
                   <FileCheck2 size={18} color="#B45309" strokeWidth={2.2} />
                   <Text style={[styles.cardTitle, { color: theme.text }]}>
-                    5. Documents liés à la vente ({documents.length}) *
+                    5. Documents liés à la vente ({documents.length}) {propertyType === 'maison' ? '*' : ''}
                   </Text>
                 </View>
                 <Text style={[styles.helperHint, { color: theme.textSecondary }]}>
@@ -1227,7 +1525,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               </View>
 
               <Pressable
-                onPress={pickLegalDocument}
+                onPress={() => void pickLegalDocument()}
                 style={[styles.uploadDropBtn, { borderColor: '#D97706', backgroundColor: '#FFFBEB' }]}>
                 <Upload size={18} color="#B45309" strokeWidth={2.2} />
                 <Text style={[styles.uploadBtnText, { color: '#92400E' }]}>
@@ -1288,7 +1586,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={styles.primaryBtnText}>
-                {publicationFee === 0
+                {!paymentsEnabled || publicationFee === 0
                   ? 'Publier le bien maintenant'
                   : publicationFee !== null
                   ? `Payer ${publicationFee} F CFA & Publier`
@@ -1299,21 +1597,23 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         </View>
       </ScrollView>
 
-      <KkiapayCheckoutModal
-        visible={checkoutVisible}
-        operationType={paymentOperationType}
-        title="Frais de publication E-Mobilier"
-        description={
-          publicationFee !== null
-            ? `Règlement officiel de ${publicationFee} F CFA pour publier votre annonce immobilière.`
-            : 'Règlement officiel pour publier votre annonce immobilière.'
-        }
-        onClose={() => setCheckoutVisible(false)}
-        onSuccess={async ({ transactionId, internalReference }) => {
-          setCheckoutVisible(false);
-          await submitPropertyToBackend(transactionId, internalReference);
-        }}
-      />
+      {paymentsEnabled && (
+        <KkiapayCheckoutModal
+          visible={checkoutVisible}
+          operationType={paymentOperationType}
+          title="Frais de publication E-Mobilier"
+          description={
+            publicationFee !== null
+              ? `Règlement officiel de ${publicationFee} F CFA pour publier votre annonce immobilière.`
+              : 'Règlement officiel pour publier votre annonce immobilière.'
+          }
+          onClose={() => setCheckoutVisible(false)}
+          onSuccess={async ({ transactionId, internalReference }) => {
+            setCheckoutVisible(false);
+            await submitPropertyToBackend(transactionId, internalReference);
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }

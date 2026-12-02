@@ -34,6 +34,21 @@ class FedapayGatewayAdapter implements PaymentGatewayInterface
 
     public function verifyTransaction(string $transactionId, int $expectedAmount = 0): array
     {
+        if (! config('payments.enabled', false)) {
+            return [
+                'success' => false,
+                'gateway_status' => 'PAYMENTS_DISABLED',
+                'http_status' => 503,
+                'amount' => 0.0,
+                'fee' => 0.0,
+                'net' => 0.0,
+                'transaction_id' => $transactionId,
+                'payment_method' => 'FEDAPAY_MOMO',
+                'message' => (string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'),
+                'raw' => [],
+            ];
+        }
+
         // Simulation pour le driver FedaPay prêt à brancher
         $amount = $expectedAmount > 0 ? (float) $expectedAmount : 500.0;
         $fee = round($amount * 0.018, 2);
@@ -52,6 +67,16 @@ class FedapayGatewayAdapter implements PaymentGatewayInterface
 
     public function initiatePayout(string $beneficiaryAccount, float $amount, string $reference, array $metadata = []): array
     {
+        if (! config('payments.enabled', false)) {
+            return [
+                'success' => false,
+                'payout_id' => null,
+                'status' => 'PAYMENTS_DISABLED',
+                'message' => (string) config('payments.disabled_message', 'Les paiements sont temporairement indisponibles sur la plateforme.'),
+                'raw' => [],
+            ];
+        }
+
         return [
             'success' => true,
             'payout_id' => 'PAYOUT_FEDAPAY_' . time(),

@@ -120,24 +120,7 @@ class UpdatePostRechercheRequest extends FormRequest
      */
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
-            $demandeId = $this->route('id') ?? $this->route('demande');
-            $existing = null;
-            if ($demandeId) {
-                $existing = Demande_client::find($demandeId);
-            }
-
-            $propertyType = $this->input('property_type', $existing?->property_type);
-            $transactionType = $this->input('transaction_type', $existing?->transaction_type);
-
-            // Règle métier : seules les maisons et chambres peuvent être louées (pas de parcelle en location)
-            if ($transactionType === 'location' && $propertyType === 'parcelle') {
-                $validator->errors()->add(
-                    'property_type',
-                    "Une parcelle ne peut pas faire l'objet d'une demande de location. Seules les maisons et chambres peuvent être louées."
-                );
-            }
-        });
+        // Les parcelles peuvent faire l'objet de demandes d'achat (vente) comme de location.
     }
 
     /**

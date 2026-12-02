@@ -92,7 +92,10 @@ class AdminTwoFactorAuthTest extends TestCase
             ]);
             $admin->assignRole($roleName);
 
-            $response = $this->postJson('/api/authentification', [
+            $isSuperAdmin = in_array($roleName, ['Super Admin Principal', 'Super Admin Technique'], true);
+            $loginEndpoint = $isSuperAdmin ? '/api/super-admin/login' : '/api/authentification';
+
+            $response = $this->postJson($loginEndpoint, [
                 'telephone' => $phone,
                 'password' => 'AdminPass2026!',
             ]);
@@ -144,8 +147,8 @@ class AdminTwoFactorAuthTest extends TestCase
         ]);
         $admin->assignRole('Super Admin Principal');
 
-        // Étape 1 : Connexion initiale
-        $loginRes = $this->postJson('/api/authentification', [
+        // Étape 1 : Connexion initiale via le portail dédié Super Administrateur
+        $loginRes = $this->postJson('/api/super-admin/login', [
             'telephone' => '0197880099',
             'password' => 'JustinPass2026!',
         ]);
@@ -157,8 +160,8 @@ class AdminTwoFactorAuthTest extends TestCase
         $this->assertNotNull($twoFactorToken);
         $this->assertNotNull($codeOtp);
 
-        // Étape 2 : Validation du code OTP
-        $verifyRes = $this->postJson('/api/authentification/verifier-otp', [
+        // Étape 2 : Validation du code OTP Super Admin
+        $verifyRes = $this->postJson('/api/super-admin/login/verifier-otp', [
             'two_factor_token' => $twoFactorToken,
             'code_otp' => $codeOtp,
         ]);
@@ -313,7 +316,7 @@ class AdminTwoFactorAuthTest extends TestCase
         ]);
         $admin->assignRole('Super Admin Technique');
 
-        $loginRes = $this->postJson('/api/authentification', [
+        $loginRes = $this->postJson('/api/super-admin/login', [
             'telephone' => '0197556677',
             'password' => 'PassExpired!',
         ]);
@@ -325,7 +328,7 @@ class AdminTwoFactorAuthTest extends TestCase
         $admin->refresh();
         $admin->update(['two_factor_otp_expires_at' => now()->subMinutes(10)]);
 
-        $verifyRes = $this->postJson('/api/authentification/verifier-otp', [
+        $verifyRes = $this->postJson('/api/super-admin/login/verifier-otp', [
             'two_factor_token' => $twoFactorToken,
             'code_otp' => $codeOtp,
         ]);
@@ -406,7 +409,7 @@ class AdminTwoFactorAuthTest extends TestCase
         ]);
         $admin->assignRole('Super Admin Technique');
 
-        $loginRes = $this->postJson('/api/authentification', [
+        $loginRes = $this->postJson('/api/super-admin/login', [
             'telephone' => '0197778899',
             'password' => 'SuspendedPass!',
         ]);
