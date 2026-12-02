@@ -46,6 +46,11 @@ import {
   type PaymentOperationType,
   type RentalPeriodBackend,
 } from '@/types/api';
+import {
+  isPositiveIntegerDigits,
+  isValidQuartier,
+  sanitizeDigitsOnly,
+} from '@/utils/validation';
 
 const RENTAL_PERIOD_OPTIONS: { key: RentalPeriodBackend; label: string; priceLabel: string }[] = [
   { key: 'mensuel', label: 'Mensuel', priceLabel: 'Loyer mensuel (F CFA) *' },
@@ -79,6 +84,7 @@ type PickedAsset = {
   mimeType: string;
   size?: number;
   kind: 'image' | 'video';
+  webFile?: File;
 };
 
 export type SaleDocumentCategory =
@@ -97,6 +103,7 @@ type PickedDocument = {
   size?: number;
   docType: SaleDocumentCategory;
   isImage: boolean;
+  webFile?: File;
 };
 
 type PublishFieldErrors = Partial<
@@ -110,6 +117,7 @@ type PublishFieldErrors = Partial<
     | 'surface'
     | 'prix'
     | 'avanceMois'
+    | 'rentalDurationMin'
     | 'medias'
     | 'documents',
     string
@@ -157,19 +165,59 @@ function getDocumentLabel(docType: SaleDocumentCategory): string {
   return SALE_DOCUMENT_OPTIONS.find((d) => d.key === docType)?.label ?? 'Document justificatif';
 }
 
+function ensureFileExtension(name: string, mimeType: string, fallbackExt: string): string {
+  const cleanName = (name || '').trim() || `fichier_${Date.now()}.${fallbackExt}`;
+  if (cleanName.includes('.')) return cleanName;
+  const fromMime = getFileExtension('', mimeType) || fallbackExt;
+  const normalizedExt = fromMime === 'jpeg' ? 'jpg' : fromMime;
+  return `${cleanName}.${normalizedExt}`;
+}
+
 async function appendFileToFormData(
   formData: FormData,
   field: string,
-  file: { uri: string; name: string; mimeType: string }
+  file: { uri: string; name: string; mimeType: string; webFile?: File }
 ) {
+  const fallbackExt = file.mimeType.startsWith('video/')
+    ? 'mp4'
+    : file.mimeType === 'application/pdf'
+    ? 'pdf'
+    : 'jpg';
+  const safeName = ensureFileExtension(file.name, file.mimeType, fallbackExt);
+
   if (Platform.OS === 'web') {
+    if (typeof File !== 'undefined' && file.webFile instanceof File) {
+      if (file.webFile.size === 0) {
+        throw new Error(`Le fichier « ${safeName} » est vide (0 octet) et ne peut pas être envoyé.`);
+      }
+      const uploadFile =
+        file.webFile.name === safeName
+          ? file.webFile
+          : new File([file.webFile], safeName, {
+              type: file.webFile.type || file.mimeType,
+            });
+      formData.append(field, uploadFile, safeName);
+      return;
+    }
+
     const response = await fetch(file.uri);
+    if (!response.ok) {
+      throw new Error(`Impossible de lire le fichier sélectionné « ${safeName} ».`);
+    }
     const blob = await response.blob();
-    formData.append(field, blob, file.name);
+    if (blob.size === 0) {
+      throw new Error(`Le fichier « ${safeName} » est vide (0 octet) et ne peut pas être envoyé.`);
+    }
+    const resolvedMime = blob.type || file.mimeType || 'application/octet-stream';
+    if (typeof File !== 'undefined') {
+      formData.append(field, new File([blob], safeName, { type: resolvedMime }), safeName);
+    } else {
+      formData.append(field, blob, safeName);
+    }
   } else {
     formData.append(field, {
       uri: file.uri,
-      name: file.name,
+      name: safeName,
       type: file.mimeType,
     } as any);
   }
@@ -179,7 +227,24 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
   const theme = useTheme();
   const { isSmallMobile, twoColLayout, horizontalPadding, getGridItemWidth } = useResponsive();
   const { user, isAuthenticated, openAuthModal, isAgentMobilier, isAdminStaff } = useAuth();
-  const { tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
+  const { config, tarifs, paymentsEnabled, paymentsDisabledMessage } = usePlatformConfig();
+
+  const effectiveMaxPhotoBytes = useMemo(() => {
+    const serverCap = config?.upload_limits?.max_photo_bytes;
+    return serverCap && serverCap > 0 ? Math.min(MAX_PHOTO_SIZE_BYTES, serverCap) : MAX_PHOTO_SIZE_BYTES;
+  }, [config?.upload_limits?.max_photo_bytes]);
+
+  const effectiveMaxVideoBytes = useMemo(() => {
+    const serverCap = config?.upload_limits?.max_video_bytes;
+    return serverCap && serverCap > 0 ? Math.min(MAX_VIDEO_SIZE_BYTES, serverCap) : MAX_VIDEO_SIZE_BYTES;
+  }, [config?.upload_limits?.max_video_bytes]);
+
+  const effectiveMaxDocBytes = useMemo(() => {
+    const serverCap = config?.upload_limits?.max_document_bytes;
+    return serverCap && serverCap > 0 ? Math.min(MAX_DOC_SIZE_BYTES, serverCap) : MAX_DOC_SIZE_BYTES;
+  }, [config?.upload_limits?.max_document_bytes]);
+
+  const effectivePostMaxBytes = config?.upload_limits?.php_post_max_bytes ?? 0;
 
   const isAgentView = mode === 'agent';
   const publisherRoleLabel = useMemo(() => {
@@ -267,14 +332,18 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
     for (let idx = 0; idx < res.assets.length; idx++) {
       const asset = res.assets[idx];
+      const rawWebFile =
+        Platform.OS === 'web' && typeof File !== 'undefined' && (asset as any).file instanceof File
+          ? ((asset as any).file as File)
+          : undefined;
       const isVideo = kind === 'video' || asset.type === 'video';
       const fallbackName = isVideo
         ? `video_${Date.now()}_${idx}.mp4`
         : `photo_${Date.now()}_${idx}.jpg`;
-      const name = asset.fileName || fallbackName;
-      const mimeType = asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg');
+      const name = asset.fileName || rawWebFile?.name || fallbackName;
+      const mimeType = asset.mimeType || rawWebFile?.type || (isVideo ? 'video/mp4' : 'image/jpeg');
       const ext = getFileExtension(name, mimeType);
-      const size = asset.fileSize;
+      const size = rawWebFile?.size ?? asset.fileSize;
 
       if (isVideo) {
         if (currentVideos >= MAX_VIDEOS_COUNT) {
@@ -285,8 +354,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
           rejectedReasons.push(`"${name}" : format vidéo non supporté (MP4, MOV, AVI, WEBM, MKV).`);
           continue;
         }
-        if (size && size > MAX_VIDEO_SIZE_BYTES) {
-          rejectedReasons.push(`"${name}" dépasse la taille maximale autorisée (50 Mo).`);
+        if (size && size > effectiveMaxVideoBytes) {
+          rejectedReasons.push(
+            `"${name}" (${formatFileSize(size)}) dépasse la taille maximale autorisée (${formatFileSize(effectiveMaxVideoBytes)}).`
+          );
           continue;
         }
         currentVideos++;
@@ -299,8 +370,10 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
           rejectedReasons.push(`"${name}" : format image non supporté (JPG, JPEG, PNG, WEBP).`);
           continue;
         }
-        if (size && size > MAX_PHOTO_SIZE_BYTES) {
-          rejectedReasons.push(`"${name}" dépasse la taille maximale autorisée (12 Mo).`);
+        if (size && size > effectiveMaxPhotoBytes) {
+          rejectedReasons.push(
+            `"${name}" (${formatFileSize(size)}) dépasse la taille maximale autorisée par le serveur (${formatFileSize(effectiveMaxPhotoBytes)}).`
+          );
           continue;
         }
         currentPhotos++;
@@ -312,6 +385,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         mimeType,
         size,
         kind: isVideo ? 'video' : 'image',
+        webFile: rawWebFile,
       });
     }
 
@@ -358,17 +432,23 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         break;
       }
 
-      const name = file.name || makeFallbackDocName(idx);
-      const mimeType = file.mimeType || 'application/pdf';
+      const rawWebFile =
+        Platform.OS === 'web' && typeof File !== 'undefined' && (file as any).file instanceof File
+          ? ((file as any).file as File)
+          : undefined;
+      const name = file.name || rawWebFile?.name || makeFallbackDocName(idx);
+      const mimeType = file.mimeType || rawWebFile?.type || 'application/pdf';
       const ext = getFileExtension(name, mimeType);
-      const size = file.size;
+      const size = rawWebFile?.size ?? file.size;
 
       if (ext && !ALLOWED_DOC_EXT.includes(ext)) {
         rejectedReasons.push(`"${name}" : format non accepté (PDF, JPG, JPEG, PNG uniquement).`);
         continue;
       }
-      if (size && size > MAX_DOC_SIZE_BYTES) {
-        rejectedReasons.push(`"${name}" dépasse 12 Mo (${formatFileSize(size)}).`);
+      if (size && size > effectiveMaxDocBytes) {
+        rejectedReasons.push(
+          `"${name}" (${formatFileSize(size)}) dépasse la taille maximale autorisée (${formatFileSize(effectiveMaxDocBytes)}).`
+        );
         continue;
       }
 
@@ -379,6 +459,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
         size,
         docType: targetDocType,
         isImage: mimeType.startsWith('image/') || ['jpg', 'jpeg', 'png'].includes(ext),
+        webFile: rawWebFile,
       });
       currentCount++;
     }
@@ -404,9 +485,15 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     }
     if (!arrondissement.trim()) {
       next.arrondissement = "L'arrondissement est obligatoire.";
+    } else if (!isPositiveIntegerDigits(arrondissement, false)) {
+      next.arrondissement =
+        "L'arrondissement doit contenir uniquement des chiffres entiers positifs (ex: 1, 2, 12).";
     }
     if (!quartier.trim()) {
       next.quartier = 'Le quartier est obligatoire.';
+    } else if (!isValidQuartier(quartier)) {
+      next.quartier =
+        'Le quartier doit contenir au moins une lettre et uniquement des lettres, chiffres, espaces, tirets ou apostrophes (ex: Titirou 2, Camp Adagbè 2).';
     }
     if (!accessibilite.trim()) {
       next.accessibilite = "L'accessibilité du bien est obligatoire.";
@@ -420,15 +507,27 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     if (!prix.trim() || Number(prix) <= 0) {
       next.prix = 'Indiquez un prix valide en F CFA.';
     }
-    if (
-      transactionType === 'location' &&
-      propertyType !== 'parcelle' &&
-      (!avanceMois.trim() || Number(avanceMois) < 0)
-    ) {
-      next.avanceMois = "Indiquez le nombre de mois d'avance.";
+    if (transactionType === 'location') {
+      if (propertyType !== 'parcelle' && !avanceMois.trim()) {
+        next.avanceMois = "Le nombre de mois d'avance est obligatoire pour une location.";
+      } else if (avanceMois.trim() && !isPositiveIntegerDigits(avanceMois, true)) {
+        next.avanceMois =
+          "L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).";
+      }
+      if (rentalDurationMin.trim() && !isPositiveIntegerDigits(rentalDurationMin, false)) {
+        next.rentalDurationMin =
+          'La durée minimale de location doit contenir uniquement des chiffres entiers positifs (ex: 6, 12).';
+      }
     }
     if (medias.length === 0) {
       next.medias = 'Ajoutez au moins une photo ou une vidéo du bien.';
+    } else if (effectivePostMaxBytes > 0) {
+      const totalBytes =
+        medias.reduce((sum, m) => sum + (m.size || 0), 0) +
+        documents.reduce((sum, d) => sum + (d.size || 0), 0);
+      if (totalBytes > effectivePostMaxBytes) {
+        next.medias = `La taille totale des fichiers (${formatFileSize(totalBytes)}) dépasse la limite serveur (${formatFileSize(effectivePostMaxBytes)}). Réduisez le nombre ou le poids des fichiers.`;
+      }
     }
     // Pour les parcelles, tous les documents administratifs sont facultatifs (0 à 5 documents).
     if (transactionType === 'vente' && propertyType === 'maison' && documents.length === 0) {
@@ -460,12 +559,12 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
       );
       formData.append(
         'avance_mois',
-        transactionType === 'location' ? String(Number(avanceMois) || 0) : '0'
+        transactionType === 'location' ? (avanceMois.trim() || '0') : '0'
       );
       if (transactionType === 'location') {
         formData.append('rental_period', rentalPeriod);
-        if (rentalDurationMin.trim() && Number(rentalDurationMin) > 0) {
-          formData.append('rental_duration_min', String(Number(rentalDurationMin)));
+        if (rentalDurationMin.trim()) {
+          formData.append('rental_duration_min', rentalDurationMin.trim());
         }
         if (rentalConditions.trim()) {
           formData.append('rental_conditions', rentalConditions.trim());
@@ -500,6 +599,33 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
       const res = await proprietesApi.create(formData);
       if (!res.success) {
+        if (res.errors && typeof res.errors === 'object') {
+          const backendFieldErrors: PublishFieldErrors = {};
+          const firstMsg = (key: string) => {
+            const arr = res.errors?.[key];
+            return Array.isArray(arr) && arr.length > 0 ? arr[0] : undefined;
+          };
+          if (firstMsg('commune')) backendFieldErrors.commune = firstMsg('commune');
+          if (firstMsg('arrondissement')) backendFieldErrors.arrondissement = firstMsg('arrondissement');
+          if (firstMsg('quartier')) backendFieldErrors.quartier = firstMsg('quartier');
+          if (firstMsg('accessibilite')) backendFieldErrors.accessibilite = firstMsg('accessibilite');
+          if (firstMsg('eau_courant')) backendFieldErrors.eauCourant = firstMsg('eau_courant');
+          if (firstMsg('surface')) backendFieldErrors.surface = firstMsg('surface');
+          if (firstMsg('prix')) backendFieldErrors.prix = firstMsg('prix');
+          if (firstMsg('avance_mois')) backendFieldErrors.avanceMois = firstMsg('avance_mois');
+          if (firstMsg('rental_duration_min')) {
+            backendFieldErrors.rentalDurationMin = firstMsg('rental_duration_min');
+          }
+          const mediaKey = Object.keys(res.errors).find(
+            (k) => k === 'medias' || k === 'photos' || k.startsWith('photos.') || k.startsWith('videos.')
+          );
+          if (mediaKey && firstMsg(mediaKey)) backendFieldErrors.medias = firstMsg(mediaKey);
+          const docKey = Object.keys(res.errors).find(
+            (k) => k === 'documents' || k.startsWith('documents.')
+          );
+          if (docKey && firstMsg(docKey)) backendFieldErrors.documents = firstMsg(docKey);
+          setErrors((prev) => ({ ...prev, ...backendFieldErrors }));
+        }
         const errText = res.errors
           ? Object.values(res.errors).flat().join('\n')
           : res.message || 'Erreur lors de la publication.';
@@ -859,7 +985,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
             <View style={twoColLayout ? styles.twoCol : styles.oneCol}>
               <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: theme.text }]}>Arrondissement *</Text>
+                <Text style={[styles.label, { color: theme.text }]}>Arrondissement (chiffres uniquement) *</Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -869,12 +995,28 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                       borderColor: errors.arrondissement ? '#DC2626' : theme.cardBorder,
                     },
                   ]}
-                  placeholder="Ex: 12ème Arrondissement"
+                  placeholder="Ex: 1, 2, 12"
                   placeholderTextColor={theme.textSecondary}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
                   value={arrondissement}
                   onChangeText={(v) => {
-                    setArrondissement(v);
-                    if (errors.arrondissement) setErrors((p) => ({ ...p, arrondissement: undefined }));
+                    const cleaned = sanitizeDigitsOnly(v);
+                    setArrondissement(cleaned);
+                    if (v !== cleaned) {
+                      setErrors((p) => ({
+                        ...p,
+                        arrondissement:
+                          "L'arrondissement accepte uniquement des chiffres entiers positifs (0 à 9).",
+                      }));
+                    } else if (cleaned && !isPositiveIntegerDigits(cleaned, false)) {
+                      setErrors((p) => ({
+                        ...p,
+                        arrondissement: "L'arrondissement doit être un entier positif (ex: 1, 2, 12).",
+                      }));
+                    } else if (errors.arrondissement) {
+                      setErrors((p) => ({ ...p, arrondissement: undefined }));
+                    }
                   }}
                 />
                 {errors.arrondissement ? (
@@ -893,12 +1035,20 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                       borderColor: errors.quartier ? '#DC2626' : theme.cardBorder,
                     },
                   ]}
-                  placeholder="Ex: Fidjrossè"
+                  placeholder="Ex: Zongo, Titirou 2, Camp Adagbè 2"
                   placeholderTextColor={theme.textSecondary}
                   value={quartier}
                   onChangeText={(v) => {
                     setQuartier(v);
-                    if (errors.quartier) setErrors((p) => ({ ...p, quartier: undefined }));
+                    if (v.trim() && !isValidQuartier(v)) {
+                      setErrors((p) => ({
+                        ...p,
+                        quartier:
+                          'Le quartier doit contenir au moins une lettre (lettres, chiffres, espaces, tirets et apostrophes autorisés).',
+                      }));
+                    } else if (errors.quartier) {
+                      setErrors((p) => ({ ...p, quartier: undefined }));
+                    }
                   }}
                 />
                 {errors.quartier ? <Text style={styles.fieldError}>{errors.quartier}</Text> : null}
@@ -1081,11 +1231,21 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                     ]}
                     placeholder={propertyType === 'parcelle' ? 'Ex: 0 ou 3' : 'Ex: 3'}
                     placeholderTextColor={theme.textSecondary}
-                    keyboardType="numeric"
+                    keyboardType="number-pad"
+                    inputMode="numeric"
                     value={avanceMois}
                     onChangeText={(v) => {
-                      setAvanceMois(v);
-                      if (errors.avanceMois) setErrors((p) => ({ ...p, avanceMois: undefined }));
+                      const cleaned = sanitizeDigitsOnly(v);
+                      setAvanceMois(cleaned);
+                      if (v !== cleaned) {
+                        setErrors((p) => ({
+                          ...p,
+                          avanceMois:
+                            "L'avance accepte uniquement des chiffres entiers positifs (0 à 9).",
+                        }));
+                      } else if (errors.avanceMois) {
+                        setErrors((p) => ({ ...p, avanceMois: undefined }));
+                      }
                     }}
                   />
                   {errors.avanceMois ? (
@@ -1139,15 +1299,37 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                         {
                           color: theme.text,
                           backgroundColor: theme.backgroundElement,
-                          borderColor: theme.cardBorder,
+                          borderColor: errors.rentalDurationMin ? '#DC2626' : theme.cardBorder,
                         },
                       ]}
                       placeholder="Ex: 12"
                       placeholderTextColor={theme.textSecondary}
-                      keyboardType="numeric"
+                      keyboardType="number-pad"
+                      inputMode="numeric"
                       value={rentalDurationMin}
-                      onChangeText={setRentalDurationMin}
+                      onChangeText={(v) => {
+                        const cleaned = sanitizeDigitsOnly(v);
+                        setRentalDurationMin(cleaned);
+                        if (v !== cleaned) {
+                          setErrors((p) => ({
+                            ...p,
+                            rentalDurationMin:
+                              'La durée minimale accepte uniquement des chiffres entiers positifs.',
+                          }));
+                        } else if (cleaned && !isPositiveIntegerDigits(cleaned, false)) {
+                          setErrors((p) => ({
+                            ...p,
+                            rentalDurationMin:
+                              'La durée minimale doit être au moins égale à 1 mois.',
+                          }));
+                        } else if (errors.rentalDurationMin) {
+                          setErrors((p) => ({ ...p, rentalDurationMin: undefined }));
+                        }
+                      }}
                     />
+                    {errors.rentalDurationMin ? (
+                      <Text style={styles.fieldError}>{errors.rentalDurationMin}</Text>
+                    ) : null}
                   </View>
                 </View>
 
@@ -1280,8 +1462,9 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
               </Text>
             </View>
             <Text style={[styles.helperText, { color: theme.textSecondary }]}>
-              Formats acceptés : Photos JPG, PNG, WEBP (max 12 Mo) • Vidéos MP4, MOV, AVI, WEBM,
-              MKV (max 50 Mo). Disponible pour la location et la vente.
+              Formats acceptés : Photos JPG, PNG, WEBP (max {formatFileSize(effectiveMaxPhotoBytes)}) •
+              Vidéos MP4, MOV, AVI, WEBM, MKV (max {formatFileSize(effectiveMaxVideoBytes)}). Disponible
+              pour la location et la vente.
             </Text>
 
             <View style={twoColLayout ? styles.twoCol : styles.oneCol}>

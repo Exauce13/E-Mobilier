@@ -793,6 +793,16 @@ export interface PlatformTarifs {
   post_agent: number;
 }
 
+export interface PublicUploadLimits {
+  max_photo_bytes: number;
+  max_video_bytes: number;
+  max_document_bytes: number;
+  php_upload_max_filesize: string;
+  php_post_max_size: string;
+  php_upload_max_bytes: number;
+  php_post_max_bytes: number;
+}
+
 export interface PublicPlatformConfig {
   platform_name: string;
   platform_legal_name: string;
@@ -800,6 +810,7 @@ export interface PublicPlatformConfig {
   payments_enabled: boolean;
   payments_disabled_message?: string;
   tarifs: PlatformTarifs;
+  upload_limits?: PublicUploadLimits;
   contact: {
     phone: string;
     email: string;

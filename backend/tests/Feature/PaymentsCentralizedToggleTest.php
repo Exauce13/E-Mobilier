@@ -192,7 +192,7 @@ class PaymentsCentralizedToggleTest extends TestCase
             'type' => 'chambre',
             'transaction_type' => 'location',
             'commune' => 'Cotonou',
-            'arrondissement' => 'Akpakpa',
+            'arrondissement' => '4',
             'quartier' => 'Dédokpo',
             'accessibilite' => 'Pavé',
             'eau_courant' => 'SBEE & SONEB',

@@ -99,7 +99,7 @@ class RolePublicationPermissionsTest extends TestCase
             'type' => 'maison',
             'transaction_type' => 'location',
             'commune' => 'Cotonou',
-            'arrondissement' => '12eme',
+            'arrondissement' => '12',
             'quartier' => 'Haie Vive',
             'accessibilite' => 'Goudronné',
             'eau_courant' => 'SBEE & SONEB',

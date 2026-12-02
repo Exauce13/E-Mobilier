@@ -5,6 +5,8 @@ namespace App\Http\Requests;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 
 class UpdatePosteRequest extends FormRequest
 {
@@ -73,8 +75,17 @@ class UpdatePosteRequest extends FormRequest
             $mergeData['is_negotiable'] = filter_var($this->input('is_negotiable'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
         }
 
-        if ($this->has('commune') && is_string($this->input('commune'))) {
-            $mergeData['commune'] = trim($this->input('commune'));
+        foreach (['commune', 'arrondissement', 'quartier'] as $textField) {
+            if ($this->has($textField) && is_string($this->input($textField))) {
+                $mergeData[$textField] = trim($this->input($textField));
+            }
+        }
+        foreach (['avance_mois', 'rental_duration_min'] as $intField) {
+            $val = $mergeData[$intField] ?? $this->input($intField);
+            if (is_string($val)) {
+                $trimmed = trim($val);
+                $mergeData[$intField] = $trimmed === '' ? null : $trimmed;
+            }
         }
 
         if ($this->has('surface') && $this->input('surface') === '') {
@@ -108,16 +119,16 @@ class UpdatePosteRequest extends FormRequest
             'type' => ['sometimes', 'string', 'in:parcelle,maison,chambre'],
             'transaction_type' => ['sometimes', 'string', 'in:vente,location'],
             'commune' => ['sometimes', 'string', 'min:2', 'max:255'],
-            'arrondissement' => ['sometimes', 'string', 'max:255'],
-            'quartier' => ['sometimes', 'string', 'max:255'],
+            'arrondissement' => ['sometimes', 'required', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:999'],
+            'quartier' => ['sometimes', 'required', 'string', 'min:2', 'max:255', "regex:/^(?=.*\\p{L})[\\p{L}0-9\\s'\\x{2019}-]+$/u"],
             'location_details' => ['nullable', 'string', 'max:1000'],
             'accessibilite' => ['sometimes', 'string', 'max:255'],
             'eau_courant' => ['sometimes', 'string', 'max:255'],
             'surface' => ['sometimes', 'nullable', 'numeric', 'min:1'],
-            'nombres_chambres' => ['nullable', 'integer', 'min:0'],
-            'avance_mois' => ['nullable', 'integer', 'min:0'],
+            'nombres_chambres' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0'],
+            'avance_mois' => ['nullable', 'regex:/^\d+$/', 'integer', 'min:0', 'max:120'],
             'rental_period' => ['nullable', 'string', 'in:mensuel,trimestriel,semestriel,annuel'],
-            'rental_duration_min' => ['nullable', 'integer', 'min:1', 'max:1200'],
+            'rental_duration_min' => ['nullable', 'regex:/^[1-9]\d*$/', 'integer', 'min:1', 'max:1200'],
             'rental_conditions' => ['nullable', 'string', 'max:3000'],
             'parcelle_usage' => ['nullable', 'string', 'max:100'],
             'prix' => ['sometimes', 'numeric', 'min:0'],
@@ -163,11 +174,37 @@ class UpdatePosteRequest extends FormRequest
     }
 
     /**
-     * Validation contextuelle avancée.
+     * Validation contextuelle avancée + diagnostic des erreurs PHP d'upload.
      */
     public function withValidator(Validator $validator): void
     {
-        // Les parcelles peuvent désormais être proposées aussi bien à la vente qu'à la location.
+        $validator->after(function ($validator) {
+            $uploadMax = (string) (ini_get('upload_max_filesize') ?: '2M');
+            foreach (['photos' => 'La photo', 'photo' => 'La photo', 'videos' => 'La vidéo', 'documents' => 'Le document'] as $field => $label) {
+                $raw = $this->file($field);
+                if (! $raw) {
+                    continue;
+                }
+                foreach ((is_array($raw) ? $raw : [$raw]) as $index => $file) {
+                    if (! $file instanceof UploadedFile || $file->isValid()) {
+                        continue;
+                    }
+                    $key = is_array($raw) ? "{$field}.{$index}" : $field;
+                    $fileName = $file->getClientOriginalName() ?: "#{$index}";
+                    Log::warning('[PROPERTY_UPDATE_UPLOAD_PHP_ERROR]', [
+                        'field' => $key,
+                        'file_name' => $fileName,
+                        'php_error_code' => $file->getError(),
+                        'upload_max_filesize' => $uploadMax,
+                    ]);
+                    $validator->errors()->forget($key);
+                    $validator->errors()->add(
+                        $key,
+                        "{$label} (« {$fileName} ») n'a pas pu être envoyée (limite serveur : {$uploadMax})."
+                    );
+                }
+            }
+        });
     }
 
     /**
@@ -177,26 +214,43 @@ class UpdatePosteRequest extends FormRequest
      */
     public function messages(): array
     {
+        $uploadMax = (string) (ini_get('upload_max_filesize') ?: '2M');
+
         return [
             'type.in' => 'Le type de bien doit être "parcelle", "maison" ou "chambre".',
             'transaction_type.in' => 'Le type de transaction doit être "vente" ou "location".',
+            'arrondissement.regex' => "L'arrondissement doit contenir uniquement des chiffres entiers positifs (ex: 1, 2, 12).",
+            'arrondissement.integer' => "L'arrondissement doit être un nombre entier positif.",
+            'arrondissement.min' => "L'arrondissement doit être un entier positif supérieur ou égal à 1.",
+            'quartier.min' => 'Le nom du quartier doit contenir au moins 2 caractères.',
+            'quartier.regex' => 'Le quartier doit contenir au moins une lettre et uniquement des lettres, chiffres, espaces, tirets ou apostrophes.',
             'surface.numeric' => 'La superficie doit être une valeur numérique.',
             'surface.min' => 'La superficie doit être supérieure à 0 m².',
             'prix.numeric' => 'Le prix doit être un montant numérique valide.',
             'prix.min' => 'Le prix ne peut pas être négatif.',
+            'nombres_chambres.regex' => 'Le nombre de chambres doit contenir uniquement des chiffres entiers positifs.',
             'nombres_chambres.integer' => 'Le nombre de chambres doit être un nombre entier.',
-            'avance_mois.integer' => "Le nombre de mois d'avance doit être un nombre entier.",
+            'avance_mois.regex' => "L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).",
+            'avance_mois.integer' => "Le nombre de mois d'avance doit être un nombre entier positif.",
+            'avance_mois.min' => "Le nombre de mois d'avance ne peut pas être négatif.",
+            'rental_duration_min.regex' => 'La durée minimale de location doit contenir uniquement des chiffres entiers positifs.',
+            'rental_duration_min.integer' => 'La durée minimale de location doit être un nombre entier positif.',
+            'rental_duration_min.min' => 'La durée minimale de location doit être au moins égale à 1 mois.',
 
             // Documents (max 12 Mo)
             'convention_vente.max' => 'La convention de vente ne doit pas dépasser 12 Mo.',
             'permis_habiter.max' => "Le permis d'habiter ne doit pas dépasser 12 Mo.",
             'attestation_recasement.max' => "L'attestation de recasement ne doit pas dépasser 12 Mo.",
             'titre_foncier.max' => 'Le titre foncier ne doit pas dépasser 12 Mo.',
+            'documents.*.uploaded' => "Un document n'a pas pu être envoyé (limite serveur : {$uploadMax}).",
             'documents.*.max' => 'Chaque document ne doit pas dépasser 12 Mo.',
             'documents.*.mimes' => 'Chaque document doit être au format PDF, JPG, JPEG ou PNG.',
 
             // Médias
+            'photos.*.uploaded' => "La photo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
+            'photos.*.mimes' => 'Les photos doivent être au format JPG, JPEG, PNG ou WEBP.',
             'photos.*.max' => 'Chaque photo ne doit pas dépasser 12 Mo.',
+            'videos.*.uploaded' => "La vidéo n'a pas pu être envoyée (limite serveur : {$uploadMax}).",
             'videos.*.max' => 'Chaque vidéo ne doit pas dépasser 50 Mo.',
             'medias.*.max' => 'Chaque média ne doit pas dépasser 50 Mo.',
         ];

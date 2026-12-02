@@ -157,11 +157,41 @@ class PlatformSettingsService
     }
 
     /**
+     * Convertit une directive PHP de taille (ex: "2M", "64M", "512K") en octets.
+     */
+    public static function parseIniBytes(string $raw): int
+    {
+        $val = trim($raw);
+        if ($val === '' || $val === '-1') {
+            return 0;
+        }
+        $unit = strtolower(substr($val, -1));
+        $num = (float) $val;
+
+        return match ($unit) {
+            'g' => (int) round($num * 1024 * 1024 * 1024),
+            'm' => (int) round($num * 1024 * 1024),
+            'k' => (int) round($num * 1024),
+            default => (int) round($num),
+        };
+    }
+
+    /**
      * Configuration publique exposée au frontend (sans données sensibles ni finance interne).
      */
     public function getPublicConfig(): array
     {
         $paymentsEnabled = (bool) config('payments.enabled', false);
+        $phpUploadRaw = (string) (ini_get('upload_max_filesize') ?: '2M');
+        $phpPostRaw = (string) (ini_get('post_max_size') ?: '8M');
+        $phpUploadBytes = self::parseIniBytes($phpUploadRaw);
+        $phpPostBytes = self::parseIniBytes($phpPostRaw);
+
+        $appPhotoBytes = 12 * 1024 * 1024;
+        $appVideoBytes = 50 * 1024 * 1024;
+        $appDocBytes = 12 * 1024 * 1024;
+
+        $effectiveFileCap = $phpUploadBytes > 0 ? $phpUploadBytes : $appVideoBytes;
 
         return [
             'platform_name' => $this->getString('platform_name', 'E-Mobilier'),
@@ -173,6 +203,15 @@ class PlatformSettingsService
                 'Les paiements sont temporairement indisponibles sur la plateforme.'
             ),
             'tarifs' => $this->getTarifs(),
+            'upload_limits' => [
+                'max_photo_bytes' => min($appPhotoBytes, $effectiveFileCap),
+                'max_video_bytes' => min($appVideoBytes, $effectiveFileCap),
+                'max_document_bytes' => min($appDocBytes, $effectiveFileCap),
+                'php_upload_max_filesize' => $phpUploadRaw,
+                'php_post_max_size' => $phpPostRaw,
+                'php_upload_max_bytes' => $phpUploadBytes,
+                'php_post_max_bytes' => $phpPostBytes,
+            ],
             'contact' => [
                 'phone' => $this->getString('support_phone', '+229 01 97 00 11 22'),
                 'email' => $this->getString('support_email', 'contact@e-mobilier.bj'),

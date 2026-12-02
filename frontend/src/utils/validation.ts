@@ -25,6 +25,36 @@ export function isValidPersonName(name: string): boolean {
   return trimmed.length >= 2 && /^[\p{L}\s''-]+$/u.test(trimmed);
 }
 
+/**
+ * Nettoie une saisie numérique entière pour ne conserver que les chiffres 0 à 9.
+ */
+export function sanitizeDigitsOnly(raw: string): string {
+  return raw.replace(/[^0-9]/g, '');
+}
+
+/**
+ * Vérifie qu'une valeur est un entier positif composé uniquement de chiffres (0-9).
+ * - allowZero = true  -> accepte 0, 1, 2, 12...
+ * - allowZero = false -> accepte 1, 2, 12... (refuse 0)
+ */
+export function isPositiveIntegerDigits(value: string, allowZero = false): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return allowZero ? /^\d+$/.test(trimmed) : /^[1-9]\d*$/.test(trimmed);
+}
+
+/**
+ * Valide un nom de quartier :
+ * - Lettres (avec accents), chiffres, espaces, tirets et apostrophes autorisés
+ * - Au moins une lettre obligatoire (refuse les valeurs uniquement numériques)
+ * - Refuse les caractères spéciaux non pertinents.
+ */
+export function isValidQuartier(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 2 || trimmed.length > 255) return false;
+  return /^(?=.*\p{L})[\p{L}0-9\s'\u2019-]+$/u.test(trimmed);
+}
+
 export function splitFullName(fullName?: string, nom?: string, prenom?: string): { nom: string; prenom: string } {
   if (nom && prenom) {
     return { nom: nom.trim(), prenom: prenom.trim() };

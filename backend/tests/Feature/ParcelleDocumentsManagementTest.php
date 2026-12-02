@@ -65,7 +65,7 @@ class ParcelleDocumentsManagementTest extends TestCase
             'type' => 'parcelle',
             'transaction_type' => 'vente',
             'commune' => 'Abomey-Calavi',
-            'arrondissement' => 'Godomey',
+            'arrondissement' => '2',
             'quartier' => 'Togoudo',
             'accessibilite' => 'Voie pavée',
             'eau_courant' => 'SBEE & SONEB',

@@ -144,7 +144,7 @@ class UxRestructuringAndAgentSpaceTest extends TestCase
             'type' => 'chambre',
             'transaction_type' => 'location',
             'commune' => 'Djougou Centre Libre', // Saisie libre hors liste prédéfinie
-            'arrondissement' => '1er Arrondissement',
+            'arrondissement' => '1',
             'quartier' => 'Zongo',
             'accessibilite' => 'Voie bitumée',
             'eau_courant' => 'SBEE & SONEB',

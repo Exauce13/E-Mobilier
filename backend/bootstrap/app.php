@@ -39,6 +39,16 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, Request $request) {
+            $postMax = (string) ini_get('post_max_size') ?: '8M';
+
+            return response()->json([
+                'success' => false,
+                'code' => 'POST_TOO_LARGE',
+                'message' => "La taille totale des fichiers envoyés dépasse la limite autorisée par le serveur ({$postMax}). Réduisez la taille ou le nombre de fichiers.",
+            ], 413);
+        });
+
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
             $redirectTo = ($request->is('super-admin*') || $request->is('api/super-admin*'))
                 ? '/super-admin/login'

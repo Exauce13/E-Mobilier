@@ -66,7 +66,7 @@ class KkiapayPaymentSecurityTest extends TestCase
             'type' => 'chambre',
             'transaction_type' => 'location',
             'commune' => 'Cotonou',
-            'arrondissement' => 'Akpakpa',
+            'arrondissement' => '4',
             'quartier' => 'Dédokpo',
             'accessibilite' => 'Voie pavée',
             'eau_courant' => 'SBEE & SONEB',

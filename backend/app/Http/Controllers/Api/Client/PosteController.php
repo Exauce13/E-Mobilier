@@ -689,8 +689,8 @@ class PosteController extends Controller
                 'type' => $type,
                 'transaction_type' => $transactionType,
                 'commune' => $communeClean,
-                'arrondissement' => $postrequest->input('arrondissement'),
-                'quartier' => $postrequest->input('quartier'),
+                'arrondissement' => (string) (int) $postrequest->input('arrondissement'),
+                'quartier' => trim((string) $postrequest->input('quartier')),
                 'location_details' => $postrequest->input('location_details'),
                 'accessibilite' => $postrequest->input('accessibilite'),
                 'eau_courant' => $postrequest->input('eau_courant'),
@@ -831,7 +831,13 @@ class PosteController extends Controller
 
             foreach ($fields as $field) {
                 if ($request->has($field)) {
-                    $dataToUpdate[$field] = $request->input($field);
+                    $value = $request->input($field);
+                    if ($field === 'arrondissement' && $value !== null && $value !== '') {
+                        $value = (string) (int) $value;
+                    } elseif ($field === 'quartier' && is_string($value)) {
+                        $value = trim($value);
+                    }
+                    $dataToUpdate[$field] = $value;
                 }
             }
 
@@ -1065,6 +1071,9 @@ class PosteController extends Controller
             $mediaType = str_starts_with($mime, 'video/') ? 'video' : 'image';
 
             $path = $file->store('proprietes/media', 'public');
+            if ($path === false) {
+                throw new Exception("Impossible d'enregistrer le fichier média « {$file->getClientOriginalName()} » sur le stockage.");
+            }
             $url = Storage::url($path);
 
             Proprietes_media::create([

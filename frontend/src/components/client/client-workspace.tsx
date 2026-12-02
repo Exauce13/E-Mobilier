@@ -60,7 +60,14 @@ import {
 import type { BackendProperty, DemandeRechercheItem, VisiteBackendItem } from '@/types/api';
 import { formatFcfa, formatRentalPeriodSuffix, resolveStorageUrl } from '@/types/property';
 import { confirmDialog, showMessage } from '@/utils/dialog';
-import { getStatusDisplay, isValidEmail, isValidPersonName, isValidPhone } from '@/utils/validation';
+import {
+  getStatusDisplay,
+  isPositiveIntegerDigits,
+  isValidEmail,
+  isValidPersonName,
+  isValidPhone,
+  isValidQuartier,
+} from '@/utils/validation';
 
 export type ClientWorkspaceSection = 'annonces' | 'recherches' | 'visites' | 'profil';
 
@@ -391,6 +398,24 @@ export function ClientWorkspace({
     if (editCommune.trim().length < 2) {
       setEditPropError('La commune est obligatoire (au moins 2 caractères).');
       return;
+    }
+    if (editArrondissement.trim() && !isPositiveIntegerDigits(editArrondissement, false)) {
+      setEditPropError("L'arrondissement doit contenir uniquement des chiffres entiers positifs (ex: 1, 2, 12).");
+      return;
+    }
+    if (editQuartier.trim() && !isValidQuartier(editQuartier)) {
+      setEditPropError('Le quartier doit contenir au moins une lettre (lettres, chiffres, espaces, tirets ou apostrophes).');
+      return;
+    }
+    if (editTransactionType === 'location') {
+      if (editAvanceMois.trim() && !isPositiveIntegerDigits(editAvanceMois, true)) {
+        setEditPropError("L'avance doit contenir uniquement des chiffres entiers positifs (0 à 9).");
+        return;
+      }
+      if (editRentalDurationMin.trim() && !isPositiveIntegerDigits(editRentalDurationMin, false)) {
+        setEditPropError('La durée minimale de location doit contenir uniquement des chiffres entiers positifs.');
+        return;
+      }
     }
     const numericPrice = Number(editPrix.replace(/\s+/g, ''));
     if (Number.isNaN(numericPrice) || numericPrice <= 0) {
