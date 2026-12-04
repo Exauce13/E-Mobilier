@@ -58,6 +58,9 @@ class NotificationInterneController extends Controller
                 'per_page' => $notifications->perPage(),
                 'total' => $notifications->total(),
             ],
+        ])->withHeaders([
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
         ]);
     }
 
@@ -73,9 +76,16 @@ class NotificationInterneController extends Controller
 
         $notification->marquerCommeLue();
 
+        $remainingUnread = NotificationInterne::where('user_id', $user->id)
+            ->where('lu', false)
+            ->count();
+
         return response()->json([
             'success' => true,
             'message' => 'Notification marquée comme lue.',
+            'statistiques' => [
+                'non_lues' => $remainingUnread,
+            ],
             'data' => [
                 'id' => $notification->id,
                 'lu' => true,
@@ -101,6 +111,9 @@ class NotificationInterneController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Toutes les notifications ont été marquées comme lues.',
+            'statistiques' => [
+                'non_lues' => 0,
+            ],
         ]);
     }
 }

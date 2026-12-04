@@ -102,6 +102,9 @@ class DemasquageController extends Controller
             'demandeur' => $user->email,
         ]);
 
+        app(\App\Services\SuperAdminSupervisionNotificationService::class)
+            ->notifyNewDemasquageRequest($demande);
+
         return response()->json([
             'success' => true,
             'message' => 'Votre demande de démasquage a été transmise aux Super Administrateurs pour examen.',

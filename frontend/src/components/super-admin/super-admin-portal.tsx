@@ -405,7 +405,15 @@ export function SuperAdminPrincipalPortal({
 
               <SuperAdminNotificationBell
                 compact={isSmallMobile}
+                refreshTrigger={postsRefreshKey}
+                onSidebarBadgesChange={setSidebarBadges}
                 onInspect={(target) => setInspectTarget(target)}
+                onNavigateSection={(section) => {
+                  if (section === 'equipe') {
+                    setEquipeSubTab('kyc');
+                  }
+                  setActivePage(section);
+                }}
               />
 
               <Pressable onPress={() => setActivePage('profil')} style={styles.headerProfilePill}>

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Bell } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -83,7 +84,7 @@ function StandardAdminDashboard() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { contentMaxWidth, horizontalPadding } = useResponsive();
-  const { isAdminStaff, isSuperAdmin, hasAnyRole } = useAuth();
+  const { isAdminStaff, isSuperAdmin, hasAnyRole, unreadNotificationsCount, refreshUnreadCount } = useAuth();
 
   const initialVisiteId = useMemo(() => {
     const parsed = Number(visiteIdParam);
@@ -169,6 +170,31 @@ function StandardAdminDashboard() {
         subtitle="Gouvernance, Modération & Opérations"
         rightAction={
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            <Pressable
+              accessibilityLabel="Mes notifications"
+              onPress={() => {
+                void refreshUnreadCount();
+                router.push('/notifications' as any);
+              }}
+              style={[
+                styles.charteBtn,
+                {
+                  backgroundColor: theme.backgroundElement,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                },
+              ]}>
+              <Bell size={14} color={theme.text} strokeWidth={2.2} />
+              <Text style={[styles.charteBtnText, { color: theme.text }]}>Notifs</Text>
+              {unreadNotificationsCount > 0 ? (
+                <View style={styles.notifBadge}>
+                  <Text style={styles.notifBadgeText}>
+                    {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
             <Pressable
               onPress={() => router.push('/my-properties' as any)}
               style={[styles.charteBtn, { backgroundColor: theme.primaryLight }]}>
@@ -283,6 +309,16 @@ const styles = StyleSheet.create({
   },
   charteBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   charteBtnText: { color: '#0F172A', fontWeight: '800', fontSize: 12 },
+  notifBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifBadgeText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
   deniedBox: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.five, gap: 8 },
   deniedTitle: { fontSize: 18, fontWeight: '800' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.four },

@@ -55,6 +55,11 @@ class InscriptionController extends Controller
                 Role::firstOrCreate(['name' => $roleName]);
                 $user->assignRole($roleName);
 
+                if ($roleName === 'Agent mobilier') {
+                    app(\App\Services\SuperAdminSupervisionNotificationService::class)
+                        ->notifyNewAgentKycPending($user);
+                }
+
                 // Génération du token d'accès Sanctum (portail utilisateurs classiques)
                 $token = $user->createToken('auth_token', ['portal:regular'])->plainTextToken;
 

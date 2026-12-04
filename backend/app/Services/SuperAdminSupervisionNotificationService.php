@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Demande_client;
+use App\Models\DemandeDemasquage;
 use App\Models\NotificationInterne;
+use App\Models\PropertyInquiry;
 use App\Models\Proprietes;
 use App\Models\User;
 use App\Models\Visite_client;
@@ -15,6 +17,9 @@ class SuperAdminSupervisionNotificationService
     public const TYPE_PUBLICATION = 'supervision_nouvelle_publication';
     public const TYPE_VISITE = 'supervision_nouvelle_visite';
     public const TYPE_RECHERCHE = 'supervision_nouvelle_recherche';
+    public const TYPE_DEMASQUAGE = 'supervision_nouvelle_demande_demasquage';
+    public const TYPE_INQUIRY = 'supervision_nouvelle_sollicitation';
+    public const TYPE_KYC = 'supervision_nouveau_kyc_agent';
 
     /**
      * Retourne tous les comptes actifs disposant réellement d'un rôle Super Administrateur
@@ -264,6 +269,173 @@ class SuperAdminSupervisionNotificationService
     }
 
     /**
+     * Notification de supervision : Nouvelle demande de démasquage TTL de coordonnées.
+     */
+    public function notifyNewDemasquageRequest(DemandeDemasquage $demande): int
+    {
+        try {
+            $demande->loadMissing('demandeur');
+            $superAdmins = $this->resolveSuperAdmins();
+            if ($superAdmins->isEmpty()) {
+                return 0;
+            }
+
+            $reference = 'TTL-' . str_pad((string) $demande->id, 5, '0', STR_PAD_LEFT);
+            $eventKey = "ttl:{$demande->id}";
+            $requesterName = $demande->demandeur?->full_name ?: ($demande->demandeur?->email ?? "Utilisateur #{$demande->user_id}");
+
+            $message = "Une nouvelle demande de démasquage TTL attend votre arbitrage.\n"
+                . "- Demandeur : {$requesterName}\n"
+                . "- Dossier : {$demande->type_dossier} #{$demande->dossier_id}\n"
+                . "- Motif : {$demande->motif}\n"
+                . "- Référence : {$reference}";
+
+            $payload = [
+                'event_key' => $eventKey,
+                'category' => 'autres',
+                'notification_scope' => 'supervision',
+                'entity_type' => 'demasquage',
+                'entity_id' => $demande->id,
+                'reference' => $reference,
+                'requester_id' => $demande->user_id,
+                'requester_name' => $requesterName,
+                'status' => $demande->statut,
+                'action_label' => 'Examiner le démasquage',
+                'action_url' => '/super-admin/dashboard?section=demasquages',
+            ];
+
+            return $this->dispatchToSuperAdmins(
+                $superAdmins,
+                self::TYPE_DEMASQUAGE,
+                $eventKey,
+                'Nouvelle demande de démasquage TTL',
+                $message,
+                $payload
+            );
+        } catch (\Throwable $e) {
+            Log::error('[SUPERVISION_NOTIF_DEMASQUAGE_ERROR] ' . $e->getMessage(), [
+                'demande_id' => $demande->id,
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
+     * Notification de supervision : Nouvelle sollicitation / formulaire client sur un bien ou la plateforme.
+     */
+    public function notifyNewPropertyInquiry(PropertyInquiry $inquiry): int
+    {
+        try {
+            $inquiry->loadMissing('propriete');
+            $superAdmins = $this->resolveSuperAdmins();
+            if ($superAdmins->isEmpty()) {
+                return 0;
+            }
+
+            $reference = 'INQ-' . str_pad((string) $inquiry->id, 5, '0', STR_PAD_LEFT);
+            $eventKey = "inq:{$inquiry->id}";
+            $requesterName = trim("{$inquiry->prenom} {$inquiry->nom}") ?: 'Client';
+            $isVisitInquiry = in_array($inquiry->type, ['demande_visite', 'rendez_vous'], true);
+            $category = $isVisitInquiry ? 'visites' : 'recherches';
+
+            $typeLabel = match ($inquiry->type) {
+                'demande_visite' => 'Demande de visite (formulaire)',
+                'rendez_vous' => 'Prise de rendez-vous',
+                'contact' => 'Contact sur un bien',
+                default => 'Formulaire client',
+            };
+
+            $localisation = implode(', ', array_values(array_filter([$inquiry->commune, $inquiry->quartier]))) ?: 'Non précisée';
+            $message = "Nouvelle sollicitation client enregistrée ({$typeLabel}).\n"
+                . "- Client : {$requesterName}\n"
+                . "- Localisation : {$localisation}\n"
+                . ($inquiry->property_id ? "- Bien concerné : #{$inquiry->property_id}\n" : '')
+                . "- Référence : {$reference}";
+
+            $payload = [
+                'event_key' => $eventKey,
+                'category' => $category,
+                'notification_scope' => 'supervision',
+                'entity_type' => 'inquiry',
+                'entity_id' => $inquiry->id,
+                'property_id' => $inquiry->property_id,
+                'reference' => $reference,
+                'requester_name' => $requesterName,
+                'inquiry_type' => $inquiry->type,
+                'status' => $inquiry->status,
+                'action_label' => 'Voir les demandes',
+                'action_url' => '/super-admin/dashboard?section=visites',
+            ];
+
+            return $this->dispatchToSuperAdmins(
+                $superAdmins,
+                self::TYPE_INQUIRY,
+                $eventKey,
+                $typeLabel,
+                $message,
+                $payload
+            );
+        } catch (\Throwable $e) {
+            Log::error('[SUPERVISION_NOTIF_INQUIRY_ERROR] ' . $e->getMessage(), [
+                'inquiry_id' => $inquiry->id,
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
+     * Notification de supervision : Nouvel agent immobilier inscrit en attente d'agrément KYC.
+     */
+    public function notifyNewAgentKycPending(User $agent): int
+    {
+        try {
+            $superAdmins = $this->resolveSuperAdmins();
+            if ($superAdmins->isEmpty()) {
+                return 0;
+            }
+
+            $reference = 'KYC-' . str_pad((string) $agent->id, 5, '0', STR_PAD_LEFT);
+            $eventKey = "kyc:{$agent->id}";
+            $agentName = $agent->full_name ?: ($agent->email ?? "Agent #{$agent->id}");
+
+            $message = "Un nouvel Agent Immobilier vient de s'inscrire et attend une vérification KYC.\n"
+                . "- Agent : {$agentName}\n"
+                . "- Téléphone : " . ($agent->telephone ?: 'Non renseigné') . "\n"
+                . "- Référence : {$reference}";
+
+            $payload = [
+                'event_key' => $eventKey,
+                'category' => 'autres',
+                'notification_scope' => 'supervision',
+                'entity_type' => 'kyc',
+                'entity_id' => $agent->id,
+                'reference' => $reference,
+                'agent_name' => $agentName,
+                'status' => 'pending',
+                'action_label' => 'Vérifier le dossier KYC',
+                'action_url' => '/super-admin/dashboard?section=equipe',
+            ];
+
+            return $this->dispatchToSuperAdmins(
+                $superAdmins,
+                self::TYPE_KYC,
+                $eventKey,
+                'Nouvel agent immobilier à valider (KYC)',
+                $message,
+                $payload
+            );
+        } catch (\Throwable $e) {
+            Log::error('[SUPERVISION_NOTIF_KYC_ERROR] ' . $e->getMessage(), [
+                'agent_id' => $agent->id,
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
      * Crée la notification interne pour chaque Super Administrateur avec protection anti-doublon stricte.
      *
      * @param  Collection<int, User>  $superAdmins
@@ -283,10 +455,8 @@ class SuperAdminSupervisionNotificationService
             $alreadyExists = NotificationInterne::query()
                 ->where('user_id', $admin->id)
                 ->where('type', $type)
-                ->latest('id')
-                ->limit(100)
-                ->get(['id', 'data'])
-                ->contains(fn (NotificationInterne $n) => ($n->data['event_key'] ?? null) === $eventKey);
+                ->where('data->event_key', $eventKey)
+                ->exists();
 
             if ($alreadyExists) {
                 continue;

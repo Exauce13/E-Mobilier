@@ -24,6 +24,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Modal,
   Platform,
   Pressable,
@@ -42,6 +43,7 @@ import {
 } from '@/services/api';
 import type {
   NotificationInterneItem,
+  SuperAdminSidebarBadges,
   SupervisionDemandeDetail,
   SupervisionNotificationCategory,
   SupervisionNotificationsCounts,
@@ -58,7 +60,7 @@ export type SupervisionInspectionTarget = {
   id: number;
 };
 
-const POLL_INTERVAL_MS = 12000;
+const POLL_INTERVAL_MS = 4000;
 
 const CATEGORY_META: Record<
   SupervisionNotificationCategory,
@@ -89,10 +91,16 @@ function getCategoryIcon(category?: string, color = '#0F172A') {
  * ========================================================================== */
 export function SuperAdminNotificationBell({
   onInspect,
+  onNavigateSection,
+  onSidebarBadgesChange,
+  refreshTrigger = 0,
   compact = false,
   darkVariant = false,
 }: {
   onInspect: (target: SupervisionInspectionTarget) => void;
+  onNavigateSection?: (section: 'moderation' | 'visites' | 'demasquages' | 'equipe') => void;
+  onSidebarBadgesChange?: (badges: SuperAdminSidebarBadges) => void;
+  refreshTrigger?: number;
   compact?: boolean;
   darkVariant?: boolean;
 }) {
@@ -106,18 +114,28 @@ export function SuperAdminNotificationBell({
     publications_unread: 0,
     visites_unread: 0,
     recherches_unread: 0,
+    autres_unread: 0,
     total: 0,
   });
   const [liveToast, setLiveToast] = useState<NotificationInterneItem | null>(null);
   const [hasNewPulse, setHasNewPulse] = useState(false);
   const latestIdRef = useRef<number>(0);
   const initializedRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const categoryRef = useRef<SupervisionNotificationCategory>('all');
+  const unreadOnlyRef = useRef(false);
+  const onSidebarBadgesChangeRef = useRef(onSidebarBadgesChange);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onSidebarBadgesChangeRef.current = onSidebarBadgesChange;
+  }, [onSidebarBadgesChange]);
 
   const fetchNotifications = useCallback(
     async (opts?: { silent?: boolean; cat?: SupervisionNotificationCategory; unread?: boolean }) => {
-      const targetCat = opts?.cat ?? category;
-      const targetUnread = opts?.unread ?? unreadOnly;
+      const targetCat = opts?.cat ?? categoryRef.current;
+      const targetUnread = opts?.unread ?? unreadOnlyRef.current;
+      const seq = ++requestSeqRef.current;
       if (!opts?.silent) setLoading(true);
       try {
         const res = await adminApi.getSupervisionNotifications({
@@ -126,15 +144,36 @@ export function SuperAdminNotificationBell({
           per_page: 30,
         });
 
+        // Ignore toute réponse obsolète doublée par une requête plus récente
+        if (seq !== requestSeqRef.current) {
+          return;
+        }
+
         if (res.success && Array.isArray(res.data)) {
           setItems(res.data);
           if (res.counts) {
-            setCounts(res.counts);
+            setCounts({
+              total_unread: Number(res.counts.total_unread ?? 0),
+              publications_unread: Number(res.counts.publications_unread ?? 0),
+              visites_unread: Number(res.counts.visites_unread ?? 0),
+              recherches_unread: Number(res.counts.recherches_unread ?? 0),
+              autres_unread: Number(res.counts.autres_unread ?? 0),
+              total: Number(res.counts.total ?? 0),
+            });
+          }
+          if (res.sidebar_badges) {
+            onSidebarBadgesChangeRef.current?.(res.sidebar_badges);
           }
 
           const newLatestId = Number(res.latest_id ?? 0);
           if (initializedRef.current && newLatestId > latestIdRef.current) {
-            const newest = res.data.find((n) => !n.lu && n.id > latestIdRef.current) || res.data[0];
+            const newest =
+              (res.latest_unread && res.latest_unread.id > latestIdRef.current
+                ? res.latest_unread
+                : null) ||
+              res.data.find((n) => !n.lu && n.id > latestIdRef.current) ||
+              res.latest_unread ||
+              res.data[0];
             if (newest) {
               setHasNewPulse(true);
               setLiveToast(newest);
@@ -148,34 +187,55 @@ export function SuperAdminNotificationBell({
           initializedRef.current = true;
         }
       } finally {
-        if (!opts?.silent) setLoading(false);
+        if (!opts?.silent && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [category, unreadOnly]
+    []
   );
 
-  // Chargement initial + polling automatique (sans rechargement de page) + refresh au retour focus
+  // Chargement initial + polling temps réel stable (sans rechargement) + refresh focus/onglet/app
   useEffect(() => {
     void fetchNotifications({ silent: false });
     const interval = setInterval(() => {
       void fetchNotifications({ silent: true });
     }, POLL_INTERVAL_MS);
 
-    const onFocus = () => {
+    const onRefreshImmediate = () => {
+      if (Platform.OS === 'web' && typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
       void fetchNotifications({ silent: true });
     };
+
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.addEventListener('focus', onFocus);
+      window.addEventListener('focus', onRefreshImmediate);
+      document.addEventListener('visibilitychange', onRefreshImmediate);
     }
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void fetchNotifications({ silent: true });
+      }
+    });
 
     return () => {
       clearInterval(interval);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('focus', onRefreshImmediate);
+        document.removeEventListener('visibilitychange', onRefreshImmediate);
       }
+      appStateSub.remove();
     };
   }, [fetchNotifications]);
+
+  // Synchronisation immédiate lorsque le portail signale une action locale (publication, modération, navigation)
+  useEffect(() => {
+    if (refreshTrigger > 0) {
+      void fetchNotifications({ silent: true });
+    }
+  }, [refreshTrigger, fetchNotifications]);
 
   const resolveInspectionTarget = (
     notif: NotificationInterneItem
@@ -191,19 +251,63 @@ export function SuperAdminNotificationBell({
     return null;
   };
 
+  const resolveFallbackSection = (
+    notif: NotificationInterneItem
+  ): 'moderation' | 'visites' | 'demasquages' | 'equipe' | null => {
+    const entityType = notif.data?.entity_type;
+    if (entityType === 'demasquage') return 'demasquages';
+    if (entityType === 'kyc') return 'equipe';
+    if (entityType === 'inquiry') return 'visites';
+    return null;
+  };
+
   const handleMarkSingleRead = async (notif: NotificationInterneItem) => {
     if (notif.lu) return;
+    setItems((prev) => prev.map((n) => (n.id === notif.id ? { ...n, lu: true } : n)));
+    setCounts((prev) => ({
+      ...prev,
+      total_unread: Math.max(0, prev.total_unread - 1),
+      publications_unread:
+        notif.category === 'publications'
+          ? Math.max(0, prev.publications_unread - 1)
+          : prev.publications_unread,
+      visites_unread:
+        notif.category === 'visites'
+          ? Math.max(0, prev.visites_unread - 1)
+          : prev.visites_unread,
+      recherches_unread:
+        notif.category === 'recherches'
+          ? Math.max(0, prev.recherches_unread - 1)
+          : prev.recherches_unread,
+      autres_unread:
+        notif.category === 'autres'
+          ? Math.max(0, (prev.autres_unread ?? 0) - 1)
+          : prev.autres_unread,
+    }));
+
     const res = await notificationsApi.markRead(notif.id);
     if (res.success) {
-      setItems((prev) => prev.map((n) => (n.id === notif.id ? { ...n, lu: true } : n)));
-      void fetchNotifications({ silent: true });
+      await fetchNotifications({ silent: true });
+    } else {
+      await fetchNotifications({ silent: true });
     }
   };
 
   const handleMarkAllRead = async () => {
+    setHasNewPulse(false);
+    setItems((prev) => prev.map((n) => ({ ...n, lu: true })));
+    setCounts((prev) => ({
+      ...prev,
+      total_unread: 0,
+      publications_unread: 0,
+      visites_unread: 0,
+      recherches_unread: 0,
+      autres_unread: 0,
+    }));
     const res = await notificationsApi.markAllRead();
     if (res.success) {
-      setHasNewPulse(false);
+      await fetchNotifications({ silent: true });
+    } else {
       await fetchNotifications({ silent: true });
     }
   };
@@ -213,20 +317,25 @@ export function SuperAdminNotificationBell({
       await handleMarkSingleRead(notif);
     }
     const target = resolveInspectionTarget(notif);
+    const fallbackSection = resolveFallbackSection(notif);
     setLiveToast(null);
     setDrawerOpen(false);
     if (target) {
       onInspect(target);
+    } else if (fallbackSection) {
+      onNavigateSection?.(fallbackSection);
     }
   };
 
   const handleSwitchCategory = (next: SupervisionNotificationCategory) => {
+    categoryRef.current = next;
     setCategory(next);
     void fetchNotifications({ silent: false, cat: next });
   };
 
   const handleToggleUnreadOnly = () => {
-    const next = !unreadOnly;
+    const next = !unreadOnlyRef.current;
+    unreadOnlyRef.current = next;
     setUnreadOnly(next);
     void fetchNotifications({ silent: false, unread: next });
   };
@@ -408,6 +517,8 @@ export function SuperAdminNotificationBell({
                 items.map((item) => {
                   const catMeta = getCategoryStyle(item.category);
                   const target = resolveInspectionTarget(item);
+                  const fallbackSection = resolveFallbackSection(item);
+                  const hasAction = Boolean(target || fallbackSection);
                   const actionLabel =
                     typeof item.data?.action_label === 'string'
                       ? item.data.action_label
@@ -464,7 +575,7 @@ export function SuperAdminNotificationBell({
                               <Text style={styles.secondarySmallBtnText}>Marquer lue</Text>
                             </Pressable>
                           )}
-                          {target && (
+                          {hasAction && (
                             <Pressable
                               onPress={() => void handleOpenNotificationItem(item)}
                               style={[styles.primarySmallBtn, { backgroundColor: catMeta.color }]}>

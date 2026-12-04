@@ -177,7 +177,14 @@ function SuperAdminTechniqueDashboard() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <SuperAdminNotificationBell
             darkVariant
+            refreshTrigger={postsRefreshKey}
             onInspect={(target) => setInspectTarget(target)}
+            onNavigateSection={(section) => {
+              if (section === 'equipe') setActiveTab('kyc');
+              else if (section === 'demasquages') setActiveTab('tech');
+              else if (section === 'visites') setActiveTab('visites');
+              else setActiveTab('catalogue');
+            }}
           />
           <Pressable
             onPress={() => router.push('/my-properties' as any)}

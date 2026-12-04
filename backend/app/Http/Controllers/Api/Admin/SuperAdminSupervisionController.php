@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Demande_client;
+use App\Models\DemandeDemasquage;
 use App\Models\NotificationInterne;
 use App\Models\Proprietes;
+use App\Models\Retrait;
 use App\Models\User;
 use App\Models\Visite_client;
 use App\Services\SuperAdminSupervisionNotificationService;
@@ -46,6 +48,7 @@ class SuperAdminSupervisionController extends Controller
         $visUnread = (int) ($allUnreadByType[SuperAdminSupervisionNotificationService::TYPE_VISITE] ?? 0);
         $recUnread = (int) ($allUnreadByType[SuperAdminSupervisionNotificationService::TYPE_RECHERCHE] ?? 0);
         $totalUnread = (int) $allUnreadByType->sum();
+        $autresUnread = max(0, $totalUnread - $pubUnread - $visUnread - $recUnread);
 
         $query = NotificationInterne::query()
             ->where('user_id', $user->id)
@@ -65,7 +68,7 @@ class SuperAdminSupervisionController extends Controller
 
         $paginated = $query->paginate($perPage);
 
-        $items = $paginated->getCollection()->map(function (NotificationInterne $n) {
+        $formatNotification = static function (NotificationInterne $n): array {
             $data = is_array($n->data) ? $n->data : [];
             $resolvedCategory = $data['category'] ?? match ($n->type) {
                 SuperAdminSupervisionNotificationService::TYPE_PUBLICATION => 'publications',
@@ -85,9 +88,29 @@ class SuperAdminSupervisionController extends Controller
                 'lu_a' => $n->lu_a?->toIso8601String(),
                 'created_at' => $n->created_at?->toIso8601String(),
             ];
-        })->values();
+        };
+
+        $items = $paginated->getCollection()->map($formatNotification)->values();
 
         $latestId = (int) (NotificationInterne::where('user_id', $user->id)->max('id') ?? 0);
+        $latestUnreadModel = NotificationInterne::query()
+            ->where('user_id', $user->id)
+            ->where('lu', false)
+            ->latest('id')
+            ->first();
+
+        // Synchronisation temps réel des badges de la sidebar Super Admin (sur toutes les sections)
+        $pubsPending = Proprietes::whereIn('status', ['pending', 'pending_payment'])->count();
+        $visPending = Visite_client::where('status', 'pending')->count();
+        $demUnassigned = Demande_client::where('status', 'active')->whereNull('gestionnaire_id')->count();
+        $ttlPending = DemandeDemasquage::where('statut', 'en_attente')->count();
+        $agentsKycPending = User::role('Agent mobilier')
+            ->where('is_verifed', false)
+            ->where('statut', '!=', 'suspendu')
+            ->count();
+        $retraitsPending = $user->isFinancialOwner()
+            ? Retrait::whereIn('statut', ['en_attente_otp', 'en_cours_agregateur'])->count()
+            : 0;
 
         return response()->json([
             'success' => true,
@@ -96,9 +119,18 @@ class SuperAdminSupervisionController extends Controller
                 'publications_unread' => $pubUnread,
                 'visites_unread' => $visUnread,
                 'recherches_unread' => $recUnread,
+                'autres_unread' => $autresUnread,
                 'total' => $paginated->total(),
             ],
+            'sidebar_badges' => [
+                'moderation' => $pubsPending,
+                'visites' => $visPending + $demUnassigned,
+                'demasquages' => $ttlPending,
+                'equipe' => $agentsKycPending,
+                'finance' => $retraitsPending,
+            ],
             'latest_id' => $latestId,
+            'latest_unread' => $latestUnreadModel ? $formatNotification($latestUnreadModel) : null,
             'data' => $items,
             'pagination' => [
                 'current_page' => $paginated->currentPage(),
@@ -106,6 +138,9 @@ class SuperAdminSupervisionController extends Controller
                 'per_page' => $paginated->perPage(),
                 'total' => $paginated->total(),
             ],
+        ])->withHeaders([
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
         ]);
     }
 

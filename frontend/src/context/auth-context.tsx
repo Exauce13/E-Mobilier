@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import {
   authApi,
@@ -196,6 +197,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     void restoreSession();
   }, [refreshProfile]);
+
+  // Actualisation automatique du compteur de notifications non lues (Admin secondaire, Chef de zone, Agent, Client)
+  useEffect(() => {
+    if (!user) return;
+
+    const interval = setInterval(() => {
+      void refreshUnreadCount();
+    }, 8000);
+
+    const onRefresh = () => {
+      if (Platform.OS === 'web' && typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+      void refreshUnreadCount();
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('focus', onRefresh);
+      document.addEventListener('visibilitychange', onRefresh);
+    }
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshUnreadCount();
+      }
+    });
+
+    return () => {
+      clearInterval(interval);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('focus', onRefresh);
+        document.removeEventListener('visibilitychange', onRefresh);
+      }
+      appStateSub.remove();
+    };
+  }, [user, refreshUnreadCount]);
 
   const openAuthModal = (mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);

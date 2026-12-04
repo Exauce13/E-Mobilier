@@ -979,7 +979,11 @@ export const visitesApi = {
  */
 export const notificationsApi = {
   list: async (page = 1, perPage = 20): Promise<ApiResponse<NotificationInterneItem[]>> => {
-    return apiRequest(`/notifications?page=${page}&per_page=${perPage}`, { method: 'GET' });
+    return apiRequest(`/notifications?page=${page}&per_page=${perPage}&_t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
   },
 
   markRead: async (id: number): Promise<ApiResponse<any>> => {
@@ -1246,11 +1250,16 @@ export const adminApi = {
   }): Promise<
     ApiResponse<NotificationInterneItem[]> & {
       counts?: import('@/types/api').SupervisionNotificationsCounts;
+      sidebar_badges?: import('@/types/api').SuperAdminSidebarBadges;
       latest_id?: number;
+      latest_unread?: NotificationInterneItem | null;
     }
   > => {
-    return apiRequest(`/super-admin/supervision/notifications${buildQuery(params || {})}`, {
+    const query = buildQuery({ ...(params || {}), _t: Date.now() });
+    return apiRequest(`/super-admin/supervision/notifications${query}`, {
       method: 'GET',
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
     });
   },
   getSupervisionPublication: async (

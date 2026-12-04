@@ -390,4 +390,101 @@ class SuperAdminGlobalSupervisionTest extends TestCase
                 ->assertJsonPath('data.author.telephone', $this->agent->telephone);
         }
     }
+
+    public function test_super_admin_notification_count_increments_and_decrements_accurately_across_events(): void
+    {
+        // Réinitialise l'état non-lu du Super Admin pour vérifier l'incrémentation exacte (+1 par événement)
+        $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->postJson('/api/notifications/tout-lire')
+            ->assertStatus(200)
+            ->assertJsonPath('statistiques.non_lues', 0);
+
+        $base = $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->getJson('/api/super-admin/supervision/notifications');
+        $base->assertStatus(200)
+            ->assertJsonPath('counts.total_unread', 0)
+            ->assertJsonStructure([
+                'counts' => ['total_unread', 'publications_unread', 'visites_unread', 'recherches_unread', 'autres_unread', 'total'],
+                'sidebar_badges' => ['moderation', 'visites', 'demasquages', 'equipe', 'finance'],
+                'latest_id',
+                'latest_unread',
+            ]);
+        $this->assertStringContainsString('no-store', (string) $base->headers->get('Cache-Control'));
+
+        // +1 : nouvelle publication
+        $prop = Proprietes::create([
+            'user_id' => $this->agent->id,
+            'zone_id' => $this->zone->id,
+            'type' => 'maison',
+            'transaction_type' => 'location',
+            'commune' => 'Parakou',
+            'arrondissement' => '2',
+            'quartier' => 'Ladji-Farani',
+            'accessibilite' => 'Voie bitumée',
+            'eau_courant' => 'SBEE',
+            'surface' => 120,
+            'nombres_chambres' => 2,
+            'prix' => 30000,
+            'avance_mois' => 2,
+            'status' => 'pending',
+        ]);
+        \App\Events\PropertySubmittedForSupervision::dispatch($prop);
+
+        $after1 = $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->getJson('/api/super-admin/supervision/notifications');
+        $after1->assertStatus(200)
+            ->assertJsonPath('counts.total_unread', 1)
+            ->assertJsonPath('counts.publications_unread', 1);
+        $this->assertGreaterThanOrEqual(1, (int) $after1->json('sidebar_badges.moderation'));
+
+        // +1 : nouvelle demande de recherche -> total_unread = 2
+        $this->actingAs($this->client, 'sanctum')->postJson('/api/demandes-recherche', [
+            'property_type' => 'maison',
+            'transaction_type' => 'location',
+            'target_commune' => 'Parakou',
+            'budget_max' => 45000,
+        ])->assertStatus(201);
+
+        $after2 = $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->getJson('/api/super-admin/supervision/notifications');
+        $after2->assertStatus(200)
+            ->assertJsonPath('counts.total_unread', 2)
+            ->assertJsonPath('counts.recherches_unread', 1);
+        $this->assertSame('recherches', $after2->json('latest_unread.category'));
+
+        // +1 : sollicitation / formulaire client -> total_unread = 3
+        $this->postJson('/api/inquiries', [
+            'type' => 'formulaire_client',
+            'nom' => 'DOSSOU',
+            'prenom' => 'Paul',
+            'telephone' => '0197123456',
+            'email' => 'paul.dossou@example.com',
+            'commune' => 'Cotonou',
+            'message' => 'Je recherche une maison 3 chambres.',
+        ])->assertStatus(201);
+
+        $after3 = $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->getJson('/api/super-admin/supervision/notifications');
+        $after3->assertStatus(200)
+            ->assertJsonPath('counts.total_unread', 3)
+            ->assertJsonPath('counts.autres_unread', 1);
+
+        // Lecture d'une notification -> décrémente proprement à 2
+        $firstId = (int) $after3->json('data.0.id');
+        $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->postJson("/api/notifications/{$firstId}/lire")
+            ->assertStatus(200)
+            ->assertJsonPath('statistiques.non_lues', 2);
+
+        // Tout lire -> retombe à 0
+        $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->postJson('/api/notifications/tout-lire')
+            ->assertStatus(200)
+            ->assertJsonPath('statistiques.non_lues', 0);
+
+        $this->actingAs($this->superAdminPrincipal, 'sanctum')
+            ->getJson('/api/super-admin/supervision/notifications')
+            ->assertStatus(200)
+            ->assertJsonPath('counts.total_unread', 0);
+    }
 }

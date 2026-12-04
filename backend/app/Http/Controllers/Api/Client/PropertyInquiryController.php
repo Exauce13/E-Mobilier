@@ -83,6 +83,10 @@ class PropertyInquiryController extends Controller
             }
         }
 
+        // Notification automatique de supervision pour tous les Super Administrateurs
+        app(\App\Services\SuperAdminSupervisionNotificationService::class)
+            ->notifyNewPropertyInquiry($inquiry);
+
         $successMessages = [
             'demande_visite' => 'Votre demande de visite a été enregistrée avec succès. Notre équipe vous contactera rapidement.',
             'rendez_vous' => 'Votre rendez-vous a été enregistré avec succès. Une confirmation vous sera transmise.',

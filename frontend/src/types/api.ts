@@ -224,6 +224,7 @@ export interface SupervisionNotificationsCounts {
   publications_unread: number;
   visites_unread: number;
   recherches_unread: number;
+  autres_unread?: number;
   total: number;
 }
 
