@@ -8,13 +8,24 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-class SystemHealthController extends Controller
+
+use OpenApi\Attributes as OA;class SystemHealthController extends Controller
 {
     /**
      * Rapport d'état de santé et de diagnostic de l'infrastructure.
      * Accessible au Super Admin Technique et au Super Admin Principal.
      * Règle stricte : zéro donnée monétaire ou financière.
      */
+    #[OA\Get(
+        path: "/api/tech/system-health",
+        summary: "Health (/api/tech/system-health)",
+        tags: ["Technique & Santé Système"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function health(): JsonResponse
     {
         $startTime = microtime(true);

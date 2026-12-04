@@ -15,7 +15,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class SearchRequestMatchingController extends Controller
+
+use OpenApi\Attributes as OA;class SearchRequestMatchingController extends Controller
 {
     public function __construct(
         protected PropertyMatchingService $matchingService
@@ -27,6 +28,19 @@ class SearchRequestMatchingController extends Controller
      * (ou permet au Super Admin Principal de réattribuer à un gestionnaire précis).
      * Empêche la double prise en charge concurrente grâce à un verrouillage SQL.
      */
+    #[OA\Post(
+        path: "/api/admin/demandes-clients/{id}/prendre-en-charge",
+        summary: "Prendre en charge (/api/admin/demandes-clients/{id}/prendre-en-charge)",
+        tags: ["Admin - Matching Recherches"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function prendreEnCharge(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -133,6 +147,19 @@ class SearchRequestMatchingController extends Controller
     /**
      * Algorithme multicritères de rapprochement (Matching Engine) entre la demande et le catalogue publié.
      */
+    #[OA\Get(
+        path: "/api/admin/demandes-clients/{id}/matching-biens",
+        summary: "Matching biens (/api/admin/demandes-clients/{id}/matching-biens)",
+        tags: ["Admin - Matching Recherches"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function matchingBiens(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -193,6 +220,19 @@ class SearchRequestMatchingController extends Controller
      * Associe formellement un ou plusieurs biens disponibles (publiés) au dossier client
      * et expédie une notification (SMS + Notification interne in-app) au client.
      */
+    #[OA\Post(
+        path: "/api/admin/demandes-clients/{id}/associer-bien",
+        summary: "Associer bien (/api/admin/demandes-clients/{id}/associer-bien)",
+        tags: ["Admin - Matching Recherches"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function associerBien(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
@@ -339,6 +379,19 @@ class SearchRequestMatchingController extends Controller
      * Clôture formelle de la demande de recherche avec validation stricte des transitions,
      * des permissions et des règles d'expiration.
      */
+    #[OA\Post(
+        path: "/api/admin/demandes-clients/{id}/cloturer",
+        summary: "Cloturer (/api/admin/demandes-clients/{id}/cloturer)",
+        tags: ["Admin - Matching Recherches"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function cloturer(Request $request, int $id): JsonResponse
     {
         $user = $request->user();

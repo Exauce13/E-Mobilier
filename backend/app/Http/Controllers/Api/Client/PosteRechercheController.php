@@ -12,11 +12,32 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
-class PosteRechercheController extends Controller
+
+use OpenApi\Attributes as OA;class PosteRechercheController extends Controller
 {
     /**
      * Permet à un client de publier une demande de recherche de bien immobilier.
      */
+    #[OA\Post(
+        path: "/api/demandes-recherche",
+        summary: "Poste demande recherche (/api/demandes-recherche)",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/poste-demande-recherche",
+        summary: "Poste demande recherche (/api/poste-demande-recherche)",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function posteDemandeRecherche(PostRechercheRequest $request): JsonResponse
     {
         $user = $request->user();
@@ -82,6 +103,19 @@ class PosteRechercheController extends Controller
     /**
      * Permet à un client de modifier l'une de ses demandes de recherche.
      */
+    #[OA\Put(
+        path: "/api/demandes-recherche/{id}",
+        summary: "Modifier demande (/api/demandes-recherche/{id})",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function modifierDemande(UpdatePostRechercheRequest $request, int|string $id): JsonResponse
     {
         $user = $request->user();
@@ -159,6 +193,26 @@ class PosteRechercheController extends Controller
     /**
      * Permet à un client de consulter la liste de ses propres demandes de recherche.
      */
+    #[OA\Get(
+        path: "/api/demandes-recherche",
+        summary: "Mes demandes (/api/demandes-recherche)",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/mes-demandes-recherche",
+        summary: "Mes demandes (/api/mes-demandes-recherche)",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesDemandes(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -229,6 +283,19 @@ class PosteRechercheController extends Controller
     /**
      * Permet à un client de consulter les détails d'une de ses demandes de recherche.
      */
+    #[OA\Get(
+        path: "/api/demandes-recherche/{id}",
+        summary: "Show (/api/demandes-recherche/{id})",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function show(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();
@@ -266,6 +333,19 @@ class PosteRechercheController extends Controller
     /**
      * Permet à un client de supprimer l'une de ses demandes de recherche.
      */
+    #[OA\Delete(
+        path: "/api/demandes-recherche/{id}",
+        summary: "Supprimer demande (/api/demandes-recherche/{id})",
+        tags: ["Demandes de Recherche"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function supprimerDemande(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();

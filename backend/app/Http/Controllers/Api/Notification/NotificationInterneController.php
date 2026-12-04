@@ -7,12 +7,23 @@ use App\Models\NotificationInterne;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class NotificationInterneController extends Controller
+
+use OpenApi\Attributes as OA;class NotificationInterneController extends Controller
 {
     /**
      * Retourne le fil interne des alertes pour l'utilisateur connecté.
      * Filtrage hermétique : les montants et coordonnées clients sont masqués pour les profils secondaires.
      */
+    #[OA\Get(
+        path: "/api/notifications",
+        summary: "Index (/api/notifications)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -67,6 +78,19 @@ class NotificationInterneController extends Controller
     /**
      * Marque une notification comme lue.
      */
+    #[OA\Post(
+        path: "/api/notifications/{id}/lire",
+        summary: "Lire (/api/notifications/{id}/lire)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function lire(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -97,6 +121,16 @@ class NotificationInterneController extends Controller
     /**
      * Marque toutes les notifications de l'utilisateur comme lues.
      */
+    #[OA\Post(
+        path: "/api/notifications/tout-lire",
+        summary: "Tout lire (/api/notifications/tout-lire)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function toutLire(Request $request): JsonResponse
     {
         $user = $request->user();

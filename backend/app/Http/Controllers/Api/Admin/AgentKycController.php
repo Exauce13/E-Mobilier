@@ -10,11 +10,22 @@ use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class AgentKycController extends Controller
+
+use OpenApi\Attributes as OA;class AgentKycController extends Controller
 {
     /**
      * Annuaire des agents mobiliers partenaires avec statut KYC.
      */
+    #[OA\Get(
+        path: "/api/admin/agents-mobiliers",
+        summary: "Index (/api/admin/agents-mobiliers)",
+        tags: ["Admin - KYC Agents"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $query = User::role('Agent mobilier')
@@ -46,6 +57,19 @@ class AgentKycController extends Controller
     /**
      * Dossier détaillé de conformité et d'activité de l'agent.
      */
+    #[OA\Get(
+        path: "/api/admin/agents-mobiliers/{id}/dossier",
+        summary: "Dossier (/api/admin/agents-mobiliers/{id}/dossier)",
+        tags: ["Admin - KYC Agents"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function dossier(int $id): JsonResponse
     {
         $agent = User::role('Agent mobilier')
@@ -79,6 +103,19 @@ class AgentKycController extends Controller
     /**
      * Approuve l'agrément KYC de l'agent mobilier (is_verifed = true).
      */
+    #[OA\Post(
+        path: "/api/admin/agents-mobiliers/{id}/approuver",
+        summary: "Approuver (/api/admin/agents-mobiliers/{id}/approuver)",
+        tags: ["Admin - KYC Agents"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function approuver(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
@@ -115,6 +152,19 @@ class AgentKycController extends Controller
     /**
      * Suspend l'agent et applique la révocation en cascade sur l'ensemble de ses annonces en ligne.
      */
+    #[OA\Post(
+        path: "/api/admin/agents-mobiliers/{id}/suspendre",
+        summary: "Suspendre (/api/admin/agents-mobiliers/{id}/suspendre)",
+        tags: ["Admin - KYC Agents"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function suspendre(Request $request, int $id): JsonResponse
     {
         $user = $request->user();

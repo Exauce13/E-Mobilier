@@ -12,13 +12,33 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
-class PropertyInquiryController extends Controller
+
+use OpenApi\Attributes as OA;class PropertyInquiryController extends Controller
 {
     /**
      * Enregistre une demande d'action sur un bien (demande de visite, prise de RDV,
      * contact propriétaire/agent) ou un formulaire client complet.
      * Accessible connecté ou non (les coordonnées Nom, Prénom, Téléphone, E-mail sont toujours enregistrées).
      */
+    #[OA\Post(
+        path: "/api/inquiries",
+        summary: "Store (/api/inquiries)",
+        tags: ["Demandes & Inquiries"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/proprietes/{propertyIdParam}/inquiries",
+        summary: "Store (/api/proprietes/{propertyIdParam}/inquiries)",
+        tags: ["Demandes & Inquiries"],
+        parameters: [
+            new OA\Parameter(name: "propertyIdParam", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function store(PropertyInquiryRequest $request, int|string|null $propertyIdParam = null): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -104,6 +124,16 @@ class PropertyInquiryController extends Controller
     /**
      * Liste les demandes / contacts / rendez-vous envoyés par l'utilisateur connecté.
      */
+    #[OA\Get(
+        path: "/api/mes-inquiries",
+        summary: "Mes demandes (/api/mes-inquiries)",
+        tags: ["Demandes & Inquiries"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesDemandes(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -144,6 +174,16 @@ class PropertyInquiryController extends Controller
      * - L'Agent voit ses biens + les demandes de visite sur ses biens avec UNIQUEMENT le nom/prénom du client
      *   (téléphone et email strictement masqués, zéro CRM contact direct).
      */
+    #[OA\Get(
+        path: "/api/agent/dashboard",
+        summary: "Agent dashboard (/api/agent/dashboard)",
+        tags: ["Demandes & Inquiries"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function agentDashboard(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -214,6 +254,19 @@ class PropertyInquiryController extends Controller
     /**
      * Met à jour le statut d'une demande (Agent destinataire, Admin, ou annulation par le demandeur).
      */
+    #[OA\Patch(
+        path: "/api/inquiries/{id}/statut",
+        summary: "Update statut (/api/inquiries/{id}/statut)",
+        tags: ["Demandes & Inquiries"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updateStatut(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();

@@ -10,12 +10,21 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-class LegalDocumentController extends Controller
+
+use OpenApi\Attributes as OA;class LegalDocumentController extends Controller
 {
     /**
      * Délivre la dernière version en vigueur des Conditions Générales d'Utilisation.
      * Route publique accessible à tous.
      */
+    #[OA\Get(
+        path: "/api/cgu/courante",
+        summary: "Cgu courante (/api/cgu/courante)",
+        tags: ["Admin - Conformité Légale"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function cguCourante(): JsonResponse
     {
         $cgu = DocumentLegal::courante('cgu');
@@ -46,6 +55,16 @@ class LegalDocumentController extends Controller
      * Publie une nouvelle version des CGU ou de la Charte de Non-Contournement.
      * Réservé aux Super Administrateurs.
      */
+    #[OA\Post(
+        path: "/api/admin/cgu",
+        summary: "Publier document (/api/admin/cgu)",
+        tags: ["Admin - Conformité Légale"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function publierDocument(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -87,6 +106,16 @@ class LegalDocumentController extends Controller
      * Consigne la signature numérique horodatée de la Charte de Non-Contournement.
      * Réservé aux Secrétaires et Responsables de zone.
      */
+    #[OA\Post(
+        path: "/api/admin/charte/signer",
+        summary: "Signer charte (/api/admin/charte/signer)",
+        tags: ["Admin - Conformité Légale"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function signerCharte(Request $request): JsonResponse
     {
         $user = $request->user();

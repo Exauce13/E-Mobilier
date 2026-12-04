@@ -12,12 +12,23 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 
-class AdminUserController extends Controller
+
+use OpenApi\Attributes as OA;class AdminUserController extends Controller
 {
     /**
      * Liste l'ensemble des comptes administrateurs et agents.
      * Réservé aux Super Administrateurs.
      */
+    #[OA\Get(
+        path: "/api/admin/utilisateurs",
+        summary: "Index (/api/admin/utilisateurs)",
+        tags: ["Admin - Utilisateurs"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $query = User::with(['roles:id,name', 'zone:id,nom,code,commune'])
@@ -60,6 +71,16 @@ class AdminUserController extends Controller
      * Crée un compte d'administration (Secrétaire, Responsable de zone, Super Admin Tech).
      * Règle anti-escalade : interdiction absolue de créer un compte avec rôle Principal.
      */
+    #[OA\Post(
+        path: "/api/admin/utilisateurs",
+        summary: "Store (/api/admin/utilisateurs)",
+        tags: ["Admin - Utilisateurs"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -115,6 +136,19 @@ class AdminUserController extends Controller
      * Modifie l'affectation de rôle ou de zone d'un compte.
      * Règle de sécurité : Rejet 403 + alerte si la cible est le Super Admin Principal (Justin).
      */
+    #[OA\Patch(
+        path: "/api/admin/utilisateurs/{id}/role-zone",
+        summary: "Update role zone (/api/admin/utilisateurs/{id}/role-zone)",
+        tags: ["Admin - Utilisateurs"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updateRoleZone(Request $request, int $id): JsonResponse
     {
         $targetUser = User::findOrFail($id);
@@ -167,6 +201,19 @@ class AdminUserController extends Controller
      * Active ou suspend un compte d'administration.
      * Règle de sécurité : révocation immédiate des jetons Sanctum si suspension.
      */
+    #[OA\Post(
+        path: "/api/admin/utilisateurs/{id}/statut",
+        summary: "Update statut (/api/admin/utilisateurs/{id}/statut)",
+        tags: ["Admin - Utilisateurs"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updateStatut(Request $request, int $id): JsonResponse
     {
         $targetUser = User::findOrFail($id);

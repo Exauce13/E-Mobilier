@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
-class PaymentController extends Controller
+
+use OpenApi\Attributes as OA;class PaymentController extends Controller
 {
     protected PaymentGatewayManager $gatewayManager;
     protected FinancialLedgerService $ledgerService;
@@ -54,6 +55,16 @@ class PaymentController extends Controller
      * Le client ne définit JAMAIS le montant ; le serveur génère une référence interne unique,
      * fixe le tarif officiel depuis la BDD et vérifie l'acceptation des CGU.
      */
+    #[OA\Post(
+        path: "/api/paiements/initier",
+        summary: "Initier (/api/paiements/initier)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function initier(Request $request): JsonResponse
     {
         if (! config('payments.enabled', false)) {
@@ -166,6 +177,25 @@ class PaymentController extends Controller
      * Traitement asynchrone des Webhooks de paiement Kkiapay.
      * Vérification d'authenticité (x-kkiapay-secret), vérification S2S obligatoire et idempotence stricte.
      */
+    #[OA\Post(
+        path: "/api/kkiapay/webhook",
+        summary: "Webhook (/api/kkiapay/webhook)",
+        tags: ["Paiements"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/paiements/webhook/{gateway}",
+        summary: "Webhook (/api/paiements/webhook/{gateway})",
+        tags: ["Paiements"],
+        parameters: [
+            new OA\Parameter(name: "gateway", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function webhook(Request $request, ?string $gatewayName = null): JsonResponse
     {
         $gatewayName = $gatewayName ?: config('emobilier.payment_gateway', 'kkiapay');
@@ -242,6 +272,26 @@ class PaymentController extends Controller
      * Vérification serveur-à-serveur déclenchée automatiquement après callback JS Kkiapay.
      * Le frontend ne décide jamais du succès : seul ce endpoint vérifie auprès de Kkiapay et valide.
      */
+    #[OA\Post(
+        path: "/api/kkiapay/verify",
+        summary: "Verify (/api/kkiapay/verify)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/paiements/verifier",
+        summary: "Verify (/api/paiements/verifier)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function verify(Request $request): JsonResponse
     {
         if (! config('payments.enabled', false)) {
@@ -278,6 +328,19 @@ class PaymentController extends Controller
      * Consultation & rafraîchissement du statut réel d'un paiement via sa référence interne (PAY-...)
      * Permet de retrouver et réconcilier un paiement après fermeture accidentelle du navigateur.
      */
+    #[OA\Get(
+        path: "/api/paiements/{ref}/statut",
+        summary: "Statut (/api/paiements/{ref}/statut)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "ref", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function statut(Request $request, string $ref): JsonResponse
     {
         $user = $request->user();
@@ -333,6 +396,19 @@ class PaymentController extends Controller
     /**
      * Marque un paiement en attente comme annulé lorsque l'utilisateur ferme/annule le widget Kkiapay.
      */
+    #[OA\Post(
+        path: "/api/paiements/{ref}/annuler",
+        summary: "Annuler (/api/paiements/{ref}/annuler)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "ref", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function annuler(Request $request, string $ref): JsonResponse
     {
         if (! config('payments.enabled', false)) {
@@ -382,6 +458,16 @@ class PaymentController extends Controller
     /**
      * Liste paginée des paiements réels de l'utilisateur connecté (base de données serveur).
      */
+    #[OA\Get(
+        path: "/api/mes-paiements",
+        summary: "Mes paiements (/api/mes-paiements)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesPaiements(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -916,6 +1002,19 @@ class PaymentController extends Controller
     /**
      * Délivre le reçu officiel numérique de paiement (recherche par référence interne OU ID Kkiapay).
      */
+    #[OA\Get(
+        path: "/api/paiements/{ref}/recu",
+        summary: "Recu (/api/paiements/{ref}/recu)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "ref", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function recu(Request $request, string $ref): JsonResponse
     {
         $user = $request->user();

@@ -7,7 +7,8 @@ use App\Models\AuditLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class AuditLogController extends Controller
+
+use OpenApi\Attributes as OA;class AuditLogController extends Controller
 {
     /**
      * Consulte le journal d'audit immuable.
@@ -15,6 +16,16 @@ class AuditLogController extends Controller
      * Règle de cloisonnement : les données et logs financiers sont automatiquement
      * masqués/exclus pour le Super Admin Technique.
      */
+    #[OA\Get(
+        path: "/api/admin/audit-logs",
+        summary: "Index (/api/admin/audit-logs)",
+        tags: ["Admin - Audit & Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();

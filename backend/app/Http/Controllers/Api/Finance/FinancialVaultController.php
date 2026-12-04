@@ -14,7 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-class FinancialVaultController extends Controller
+
+use OpenApi\Attributes as OA;class FinancialVaultController extends Controller
 {
     protected FinancialLedgerService $ledgerService;
     protected PayoutService $payoutService;
@@ -33,6 +34,16 @@ class FinancialVaultController extends Controller
     /**
      * Tableau de bord financier temps réel (Trésorerie, flux globaux, recettes).
      */
+    #[OA\Get(
+        path: "/api/finance/tableau-de-bord",
+        summary: "Tableau de bord (/api/finance/tableau-de-bord)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function tableauDeBord(): JsonResponse
     {
         $metrics = $this->ledgerService->getTableauDeBord();
@@ -47,6 +58,16 @@ class FinancialVaultController extends Controller
     /**
      * Grand Livre Comptable complet des flux monétaires.
      */
+    #[OA\Get(
+        path: "/api/finance/transactions",
+        summary: "Transactions (/api/finance/transactions)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function transactions(Request $request): JsonResponse
     {
         $query = GrandLivre::with(['client:id,name,prenom,email,telephone'])
@@ -78,6 +99,16 @@ class FinancialVaultController extends Controller
     /**
      * Export comptable certifié (JSON / CSV).
      */
+    #[OA\Get(
+        path: "/api/finance/transactions/export",
+        summary: "Export (/api/finance/transactions/export)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function export(Request $request): JsonResponse
     {
         $ecritures = GrandLivre::orderBy('id', 'asc')->get();
@@ -95,6 +126,16 @@ class FinancialVaultController extends Controller
     /**
      * Journal des Webhooks financiers avec charges utiles intégrales.
      */
+    #[OA\Get(
+        path: "/api/finance/webhooks",
+        summary: "Webhooks (/api/finance/webhooks)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function webhooks(Request $request): JsonResponse
     {
         $webhooks = WebhookLog::orderBy('id', 'desc')
@@ -110,6 +151,16 @@ class FinancialVaultController extends Controller
     /**
      * Historique des ordres de retrait (Payouts).
      */
+    #[OA\Get(
+        path: "/api/finance/retraits",
+        summary: "Retraits (/api/finance/retraits)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function retraits(Request $request): JsonResponse
     {
         $retraits = Retrait::orderBy('id', 'desc')
@@ -128,6 +179,16 @@ class FinancialVaultController extends Controller
     /**
      * ÉTAPE 1 DU RETRAIT : Initiation d'une demande de retrait vers le compte officiel.
      */
+    #[OA\Post(
+        path: "/api/finance/retraits/initier",
+        summary: "Initier retrait (/api/finance/retraits/initier)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function initierRetrait(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -161,6 +222,19 @@ class FinancialVaultController extends Controller
     /**
      * ÉTAPE 2 DU RETRAIT : Confirmation par code OTP et exécution du virement.
      */
+    #[OA\Post(
+        path: "/api/finance/retraits/{id}/confirmer-otp",
+        summary: "Confirmer otp (/api/finance/retraits/{id}/confirmer-otp)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function confirmerOtp(Request $request, int $id): JsonResponse
     {
         $retrait = Retrait::findOrFail($id);
@@ -188,6 +262,19 @@ class FinancialVaultController extends Controller
     /**
      * Annule une demande de retrait en attente d'OTP.
      */
+    #[OA\Post(
+        path: "/api/finance/retraits/{id}/annuler",
+        summary: "Annuler retrait (/api/finance/retraits/{id}/annuler)",
+        tags: ["Finance - Coffre-Fort"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function annulerRetrait(Request $request, int $id): JsonResponse
     {
         $retrait = Retrait::findOrFail($id);

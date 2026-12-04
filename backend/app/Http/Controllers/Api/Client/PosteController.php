@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-class PosteController extends Controller
+
+use OpenApi\Attributes as OA;class PosteController extends Controller
 {
     protected KkiapayService $kkiapayService;
     protected PlatformSettingsService $settings;
@@ -39,6 +40,16 @@ class PosteController extends Controller
     /**
      * Liste les différents postes créés par l'utilisateur connecté.
      */
+    #[OA\Get(
+        path: "/api/mes-proprietes",
+        summary: "Mes proprietes (/api/mes-proprietes)",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesProprietes(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -97,6 +108,22 @@ class PosteController extends Controller
      * Accessible aux clients et visiteurs avec défilement et filtres de recherche.
      * Pour les utilisateurs n'ayant pas débloqué le bien (50 FCFA), les coordonnées et documents sont masqués.
      */
+    #[OA\Get(
+        path: "/api/fil-actualite",
+        summary: "Fil actualite (/api/fil-actualite)",
+        tags: ["Propriétés"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/proprietes",
+        summary: "Fil actualite (/api/proprietes)",
+        tags: ["Propriétés"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function filActualite(Request $request): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -218,6 +245,17 @@ class PosteController extends Controller
      * Si l'utilisateur n'a pas encore payé les 50 FCFA (et n'est ni propriétaire ni admin),
      * les coordonnées exactes et documents sont masqués.
      */
+    #[OA\Get(
+        path: "/api/proprietes/{id}",
+        summary: "Show (/api/proprietes/{id})",
+        tags: ["Propriétés"],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function show(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -250,6 +288,32 @@ class PosteController extends Controller
      * Débloque les coordonnées et détails masqués d'un bien immobilier moyennant 50 FCFA.
      * Si le client a déjà payé pour ce même bien, il ne repaye plus.
      */
+    #[OA\Post(
+        path: "/api/proprietes/{id}/debloquer",
+        summary: "Debloquer details (/api/proprietes/{id}/debloquer)",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/proprietes/{id}/payer-vue",
+        summary: "Debloquer details (/api/proprietes/{id}/payer-vue)",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function debloquerDetails(Request $request, int|string $id): JsonResponse
     {
         if (! config('payments.enabled', false)) {
@@ -502,6 +566,26 @@ class PosteController extends Controller
      *     * Agent immobilier : 100 FCFA (agent_post)
      *     * Admin : 0 FCFA
      */
+    #[OA\Post(
+        path: "/api/poste-proprietes",
+        summary: "Poste proprietes (/api/poste-proprietes)",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/proprietes",
+        summary: "Poste proprietes (/api/proprietes)",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function posteProprietes(PosteRequest $postrequest): JsonResponse
     {
         $user = $postrequest->user();
@@ -793,6 +877,19 @@ class PosteController extends Controller
     /**
      * Modifie un poste existant appartenant à l'utilisateur (ou modifiable par un Admin).
      */
+    #[OA\Put(
+        path: "/api/proprietes/{id}",
+        summary: "Update (/api/proprietes/{id})",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function update(UpdatePosteRequest $request, int|string $id): JsonResponse
     {
         $user = $request->user();
@@ -972,6 +1069,19 @@ class PosteController extends Controller
     /**
      * Supprime un poste de propriété et tous ses fichiers physiques associés.
      */
+    #[OA\Delete(
+        path: "/api/proprietes/{id}",
+        summary: "Destroy (/api/proprietes/{id})",
+        tags: ["Propriétés"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function destroy(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();

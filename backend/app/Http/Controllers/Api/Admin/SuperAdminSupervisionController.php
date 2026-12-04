@@ -16,12 +16,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
-class SuperAdminSupervisionController extends Controller
+
+use OpenApi\Attributes as OA;class SuperAdminSupervisionController extends Controller
 {
     /**
      * Centre de notifications de supervision pour le Super Administrateur authentifié.
      * Supporte le filtrage par catégorie (publications | visites | recherches), unread_only et since_id (polling temps réel).
      */
+    #[OA\Get(
+        path: "/api/super-admin/supervision/notifications",
+        summary: "Notifications (/api/super-admin/supervision/notifications)",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function notifications(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -149,6 +160,19 @@ class SuperAdminSupervisionController extends Controller
      * Expose l'intégralité des informations du bien, médias, documents et profil complet de l'auteur.
      * Strictement réservé aux Super Administrateurs (middleware super_admin).
      */
+    #[OA\Get(
+        path: "/api/super-admin/supervision/publications/{id}",
+        summary: "Show publication (/api/super-admin/supervision/publications/{id})",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function showPublication(int $id): JsonResponse
     {
         $propriete = Proprietes::with([
@@ -238,6 +262,19 @@ class SuperAdminSupervisionController extends Controller
      * Fiche de supervision complète d'une demande de visite physique.
      * Expose toutes les informations de la visite, du bien, du demandeur et son historique de visites.
      */
+    #[OA\Get(
+        path: "/api/super-admin/supervision/visites/{id}",
+        summary: "Show visite (/api/super-admin/supervision/visites/{id})",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function showVisite(int $id): JsonResponse
     {
         $visite = Visite_client::with([
@@ -356,6 +393,19 @@ class SuperAdminSupervisionController extends Controller
      * Fiche de supervision complète d'une demande de recherche immobilière.
      * Expose tous les critères de recherche, biens associés, historique et profil complet du demandeur.
      */
+    #[OA\Get(
+        path: "/api/super-admin/supervision/demandes/{id}",
+        summary: "Show demande (/api/super-admin/supervision/demandes/{id})",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function showDemande(int $id): JsonResponse
     {
         $demande = Demande_client::with([

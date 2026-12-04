@@ -9,12 +9,23 @@ use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class CatalogModerationController extends Controller
+
+use OpenApi\Attributes as OA;class CatalogModerationController extends Controller
 {
     /**
      * Liste l'ensemble des posts (annonces) publiés par les Clients et les Agents immobiliers.
      * Filtres supportés : author_role (client|agent), status, search.
      */
+    #[OA\Get(
+        path: "/api/admin/proprietes",
+        summary: "Index (/api/admin/proprietes)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -103,6 +114,16 @@ class CatalogModerationController extends Controller
      * Liste les biens soumis en attente de modération.
      * Filtrage territorial automatique si Responsable de zone.
      */
+    #[OA\Get(
+        path: "/api/admin/proprietes/en-attente",
+        summary: "En attente (/api/admin/proprietes/en-attente)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function enAttente(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -133,6 +154,19 @@ class CatalogModerationController extends Controller
     /**
      * Valide la publication de l'annonce dans le catalogue public.
      */
+    #[OA\Post(
+        path: "/api/admin/proprietes/{id}/valider",
+        summary: "Valider (/api/admin/proprietes/{id}/valider)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function valider(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
@@ -179,6 +213,19 @@ class CatalogModerationController extends Controller
     /**
      * Rejette la publication de l'annonce avec motif obligatoire.
      */
+    #[OA\Post(
+        path: "/api/admin/proprietes/{id}/rejeter",
+        summary: "Rejeter (/api/admin/proprietes/{id}/rejeter)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function rejeter(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
@@ -225,6 +272,19 @@ class CatalogModerationController extends Controller
     /**
      * Marque le bien comme vendu ou loué et le retire du fil public.
      */
+    #[OA\Post(
+        path: "/api/admin/proprietes/{id}/marquer-conclu",
+        summary: "Marquer conclu (/api/admin/proprietes/{id}/marquer-conclu)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function marquerConclu(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -254,6 +314,19 @@ class CatalogModerationController extends Controller
     /**
      * Consultation sécurisée des documents fonciers (Titres fonciers, attestations).
      */
+    #[OA\Get(
+        path: "/api/admin/proprietes/{id}/documents",
+        summary: "Documents (/api/admin/proprietes/{id}/documents)",
+        tags: ["Admin - Modération Catalogue"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function documents(Request $request, int $id): JsonResponse
     {
         $user = $request->user();

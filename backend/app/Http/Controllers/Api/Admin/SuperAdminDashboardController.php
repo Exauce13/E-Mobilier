@@ -19,7 +19,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class SuperAdminDashboardController extends Controller
+
+use OpenApi\Attributes as OA;class SuperAdminDashboardController extends Controller
 {
     public function __construct(
         protected FinancialLedgerService $ledgerService,
@@ -31,6 +32,16 @@ class SuperAdminDashboardController extends Controller
      * Point d'entrée unifié du tableau de bord Super Administrateur (/api/super-admin/dashboard).
      * Accessible au Super Admin Principal (vue complète) et au Super Admin Technique (vue opérationnelle & technique sans finance).
      */
+    #[OA\Get(
+        path: "/api/super-admin/dashboard",
+        summary: "Dashboard (/api/super-admin/dashboard)",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function dashboard(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -82,6 +93,16 @@ class SuperAdminDashboardController extends Controller
      * Centre de supervision unifié pour le Super Administrateur Principal.
      * Toutes les données proviennent exclusivement d'agrégations réelles en base de données.
      */
+    #[OA\Get(
+        path: "/api/admin/dashboard/super-admin",
+        summary: "Overview (/api/admin/dashboard/super-admin)",
+        tags: ["Super Admin"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function overview(Request $request): JsonResponse
     {
         $user = $request->user();

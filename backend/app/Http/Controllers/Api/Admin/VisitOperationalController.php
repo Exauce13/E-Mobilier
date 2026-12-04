@@ -11,11 +11,25 @@ use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class VisitOperationalController extends Controller
+
+use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
 {
     /**
      * Planifie ou replanifie la visite physique (date, heure, consignes de rendez-vous) et la passe en 'confirmed'.
      */
+    #[OA\Post(
+        path: "/api/admin/visites/{id}/planifier",
+        summary: "Planifier (/api/admin/visites/{id}/planifier)",
+        tags: ["Admin - Visites Opérationnelles"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function planifier(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();
@@ -81,6 +95,19 @@ class VisitOperationalController extends Controller
     /**
      * Saisit le compte-rendu après réalisation de la visite sur le terrain et passe le statut en 'completed'.
      */
+    #[OA\Post(
+        path: "/api/admin/visites/{id}/compte-rendu",
+        summary: "Compte rendu (/api/admin/visites/{id}/compte-rendu)",
+        tags: ["Admin - Visites Opérationnelles"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function compteRendu(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -126,6 +153,19 @@ class VisitOperationalController extends Controller
     /**
      * Clôture formelle du dossier de visite avec enregistrement de l'issue.
      */
+    #[OA\Post(
+        path: "/api/admin/visites/{id}/cloturer",
+        summary: "Cloturer (/api/admin/visites/{id}/cloturer)",
+        tags: ["Admin - Visites Opérationnelles"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function cloturer(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -189,6 +229,19 @@ class VisitOperationalController extends Controller
     /**
      * Escalade commerciale majeure : Notifie Justin MAGNIDE pour négociation directe de l'offre.
      */
+    #[OA\Post(
+        path: "/api/admin/visites/{id}/escalader-offre",
+        summary: "Escalader offre (/api/admin/visites/{id}/escalader-offre)",
+        tags: ["Admin - Visites Opérationnelles"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function escaladerOffre(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $user = $request->user();

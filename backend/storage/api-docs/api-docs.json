@@ -1,0 +1,3960 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "API E-Mobilier",
+        "description": "Documentation OpenAPI / Swagger des endpoints de la plateforme E-Mobilier.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "Serveur API E-Mobilier"
+        }
+    ],
+    "paths": {
+        "/api/admin/utilisateurs": {
+            "get": {
+                "tags": [
+                    "Admin - Utilisateurs"
+                ],
+                "summary": "Index (/api/admin/utilisateurs)",
+                "description": "Liste l'ensemble des comptes administrateurs et agents.\nRéservé aux Super Administrateurs.",
+                "operationId": "8735628a50128975e132f1b3d9745287",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Admin - Utilisateurs"
+                ],
+                "summary": "Store (/api/admin/utilisateurs)",
+                "description": "Crée un compte d'administration (Secrétaire, Responsable de zone, Super Admin Tech).\nRègle anti-escalade : interdiction absolue de créer un compte avec rôle Principal.",
+                "operationId": "309b1433d9e2b564ea499125ca05ca5b",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/utilisateurs/{id}/role-zone": {
+            "patch": {
+                "tags": [
+                    "Admin - Utilisateurs"
+                ],
+                "summary": "Update role zone (/api/admin/utilisateurs/{id}/role-zone)",
+                "description": "Modifie l'affectation de rôle ou de zone d'un compte.\nRègle de sécurité : Rejet 403 + alerte si la cible est le Super Admin Principal (Justin).",
+                "operationId": "0e82d3ac02a8aa492b300640f97e9bab",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/utilisateurs/{id}/statut": {
+            "post": {
+                "tags": [
+                    "Admin - Utilisateurs"
+                ],
+                "summary": "Update statut (/api/admin/utilisateurs/{id}/statut)",
+                "description": "Active ou suspend un compte d'administration.\nRègle de sécurité : révocation immédiate des jetons Sanctum si suspension.",
+                "operationId": "8a40eaa3d011c2b090a0ff069148641a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/agents-mobiliers": {
+            "get": {
+                "tags": [
+                    "Admin - KYC Agents"
+                ],
+                "summary": "Index (/api/admin/agents-mobiliers)",
+                "description": "Annuaire des agents mobiliers partenaires avec statut KYC.",
+                "operationId": "d9ac2ddde74247b1961a478f3f3d061c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/agents-mobiliers/{id}/dossier": {
+            "get": {
+                "tags": [
+                    "Admin - KYC Agents"
+                ],
+                "summary": "Dossier (/api/admin/agents-mobiliers/{id}/dossier)",
+                "description": "Dossier détaillé de conformité et d'activité de l'agent.",
+                "operationId": "b299afac0cd3da9a641a5a798834f4e0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/agents-mobiliers/{id}/approuver": {
+            "post": {
+                "tags": [
+                    "Admin - KYC Agents"
+                ],
+                "summary": "Approuver (/api/admin/agents-mobiliers/{id}/approuver)",
+                "description": "Approuve l'agrément KYC de l'agent mobilier (is_verifed = true).",
+                "operationId": "ad4c312f47f799b1a60fda846928bd30",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/agents-mobiliers/{id}/suspendre": {
+            "post": {
+                "tags": [
+                    "Admin - KYC Agents"
+                ],
+                "summary": "Suspendre (/api/admin/agents-mobiliers/{id}/suspendre)",
+                "description": "Suspend l'agent et applique la révocation en cascade sur l'ensemble de ses annonces en ligne.",
+                "operationId": "f8a78374fc5b22a85da54836e0ae3f47",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/audit-logs": {
+            "get": {
+                "tags": [
+                    "Admin - Audit & Sécurité"
+                ],
+                "summary": "Index (/api/admin/audit-logs)",
+                "description": "Consulte le journal d'audit immuable.\nAccessible aux Super Administrateurs.\nRègle de cloisonnement : les données et logs financiers sont automatiquement\nmasqués/exclus pour le Super Admin Technique.",
+                "operationId": "9a4fac05580ef0cecb48819349cebc6a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes": {
+            "get": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "Index (/api/admin/proprietes)",
+                "description": "Liste l'ensemble des posts (annonces) publiés par les Clients et les Agents immobiliers.\nFiltres supportés : author_role (client|agent), status, search.",
+                "operationId": "cca273e1d7f0e1599925607d8ba2d075",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes/en-attente": {
+            "get": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "En attente (/api/admin/proprietes/en-attente)",
+                "description": "Liste les biens soumis en attente de modération.\nFiltrage territorial automatique si Responsable de zone.",
+                "operationId": "e8b01644e5e8796d07c3da6a655b25ab",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes/{id}/valider": {
+            "post": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "Valider (/api/admin/proprietes/{id}/valider)",
+                "description": "Valide la publication de l'annonce dans le catalogue public.",
+                "operationId": "30d382bf47d1f2496341f0a9aba4bf40",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes/{id}/rejeter": {
+            "post": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "Rejeter (/api/admin/proprietes/{id}/rejeter)",
+                "description": "Rejette la publication de l'annonce avec motif obligatoire.",
+                "operationId": "073988b17147f6b5bf41265d913a3490",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes/{id}/marquer-conclu": {
+            "post": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "Marquer conclu (/api/admin/proprietes/{id}/marquer-conclu)",
+                "description": "Marque le bien comme vendu ou loué et le retire du fil public.",
+                "operationId": "76188a9ee8610739b2d708db85da1c61",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/proprietes/{id}/documents": {
+            "get": {
+                "tags": [
+                    "Admin - Modération Catalogue"
+                ],
+                "summary": "Documents (/api/admin/proprietes/{id}/documents)",
+                "description": "Consultation sécurisée des documents fonciers (Titres fonciers, attestations).",
+                "operationId": "4e8f20df5eee6e99ceea8e72dfb66b0a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients": {
+            "get": {
+                "tags": [
+                    "Admin - Demandes Clients"
+                ],
+                "summary": "Index (/api/admin/demandes-clients)",
+                "description": "Liste paginée des demandes de recherche avec masquage conditionnel, filtrage territorial,\nrecherche multicritères, statistiques réelles et compteur de biens correspondants.",
+                "operationId": "7f6a1d650bab35a3f153927ceb1ee072",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/toutes-les-demandes": {
+            "get": {
+                "tags": [
+                    "Admin - Demandes Clients"
+                ],
+                "summary": "Index (/api/admin/toutes-les-demandes)",
+                "description": "Liste paginée des demandes de recherche avec masquage conditionnel, filtrage territorial,\nrecherche multicritères, statistiques réelles et compteur de biens correspondants.",
+                "operationId": "9b231df6cc0ad965b7accfd96d98de8a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}": {
+            "get": {
+                "tags": [
+                    "Admin - Demandes Clients"
+                ],
+                "summary": "Show (/api/admin/demandes-clients/{id})",
+                "description": "Fiche détaillée d'une demande client avec protection Anti-IDOR.",
+                "operationId": "d5305af47614fa64ea3a1b5eae02e4cb",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}/historique": {
+            "get": {
+                "tags": [
+                    "Admin - Demandes Clients"
+                ],
+                "summary": "Historique (/api/admin/demandes-clients/{id}/historique)",
+                "description": "Historique d'audit d'une demande issu directement du système de journalisation globale (audit_logs).",
+                "operationId": "cb4e30e1587d41c3ed5bf2fae6ae3350",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites-demandes/agents": {
+            "get": {
+                "tags": [
+                    "Admin - Demandes Clients"
+                ],
+                "summary": "Operational agents (/api/admin/visites-demandes/agents)",
+                "description": "Liste des gestionnaires/agents opérationnels éligibles pour les filtres et réattributions.",
+                "operationId": "b5064bdb6e43bf45190bd09d7c414db3",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/demander": {
+            "post": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Demander (/api/admin/demasquages/demander)",
+                "description": "Soumet une demande formelle de démasquage temporaire sur un dossier précis.\nRéservé aux Secrétaires et Responsables de zone.",
+                "operationId": "3d106fd67e13ca77d3af60941dbe8f33",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/mes-demandes": {
+            "get": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Mes demandes (/api/admin/demasquages/mes-demandes)",
+                "description": "Liste les demandes de démasquage soumises par l'agent connecté.",
+                "operationId": "4321cb68ff4d226bdf2b849f86048a4a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/en-attente": {
+            "get": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "En attente (/api/admin/demasquages/en-attente)",
+                "description": "File d'attente des demandes de démasquage en attente d'instruction.\nRéservé aux Super Administrateurs (Principal et Technique).",
+                "operationId": "b88aba42bc59904a90cdffb97957c663",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/{id}/approuver": {
+            "post": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Approuver (/api/admin/demasquages/{id}/approuver)",
+                "description": "Approuve formellement une demande de démasquage avec durée de vie (TTL).",
+                "operationId": "33482cff4081df65550d83e45fe44ab7",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/{id}/refuser": {
+            "post": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Refuser (/api/admin/demasquages/{id}/refuser)",
+                "description": "Rejette une demande de démasquage avec motif d'opposition consigné dans l'audit.",
+                "operationId": "98af5a276cd5d73895c398340b87ba1f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demasquages/{id}/revoquer": {
+            "post": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Revoquer (/api/admin/demasquages/{id}/revoquer)",
+                "description": "Révoque immédiatement une autorisation en cours avant son terme naturel.",
+                "operationId": "61cac83f689e6477a89f621593801865",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/dossiers/{type}/{id}/coordonnees": {
+            "get": {
+                "tags": [
+                    "Admin - Démasquage TTL"
+                ],
+                "summary": "Coordonnees (/api/admin/dossiers/{type}/{id}/coordonnees)",
+                "description": "POINT CRITIQUE DE SÉCURITÉ :\nDélivre les coordonnées réelles d'un dossier unitaire si et seulement si l'appelant\nest Super Admin ou dispose d'une autorisation TTL active (now < expires_at).\nJournalise chaque lecture dans l'audit.",
+                "operationId": "279789065c82c837ec90a8e9d86786ca",
+                "parameters": [
+                    {
+                        "name": "type",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/cgu/courante": {
+            "get": {
+                "tags": [
+                    "Admin - Conformité Légale"
+                ],
+                "summary": "Cgu courante (/api/cgu/courante)",
+                "description": "Délivre la dernière version en vigueur des Conditions Générales d'Utilisation.\nRoute publique accessible à tous.",
+                "operationId": "571847c5344c986a75851f5897ce751d",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/admin/cgu": {
+            "post": {
+                "tags": [
+                    "Admin - Conformité Légale"
+                ],
+                "summary": "Publier document (/api/admin/cgu)",
+                "description": "Publie une nouvelle version des CGU ou de la Charte de Non-Contournement.\nRéservé aux Super Administrateurs.",
+                "operationId": "f0e64eb11d464a2413e179c3848fb39c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/charte/signer": {
+            "post": {
+                "tags": [
+                    "Admin - Conformité Légale"
+                ],
+                "summary": "Signer charte (/api/admin/charte/signer)",
+                "description": "Consigne la signature numérique horodatée de la Charte de Non-Contournement.\nRéservé aux Secrétaires et Responsables de zone.",
+                "operationId": "c36e474a52e063148414b35eb2559445",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/metriques/operations-globales": {
+            "get": {
+                "tags": [
+                    "Admin - Métriques Opérationnelles"
+                ],
+                "summary": "Operations globales (/api/admin/metriques/operations-globales)",
+                "description": "Synthèse des performances opérationnelles globales (Zéro FCFA).\nAccessible par Super Admin Principal et Secrétaire.",
+                "operationId": "7c43d2f6428b7524dcca1b0aa8494d29",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/metriques/zone-performance": {
+            "get": {
+                "tags": [
+                    "Admin - Métriques Opérationnelles"
+                ],
+                "summary": "Zone performance (/api/admin/metriques/zone-performance)",
+                "description": "Métriques de performance sectorielle par zone géographique.",
+                "operationId": "f5e2032bc3b2f6d548e4693fa77df70b",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/public/config": {
+            "get": {
+                "tags": [
+                    "Admin - Paramètres Plateforme"
+                ],
+                "summary": "Public config (/api/public/config)",
+                "description": "Endpoint public : retourne les tarifs officiels et coordonnées de contact\ndynamiques depuis la base de données.",
+                "operationId": "ac317279f7ba363fb382688baef12c20",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/admin/settings": {
+            "get": {
+                "tags": [
+                    "Admin - Paramètres Plateforme"
+                ],
+                "summary": "Index (/api/admin/settings)",
+                "description": "Liste les paramètres administrables.\nLes paramètres du groupe `finance` (RIB, MoMo, seuil retrait) sont strictement\nréservés au propriétaire financier (M. Justin MAGNIDE).",
+                "operationId": "0174ef1d89984866a184ed309d559a66",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "patch": {
+                "tags": [
+                    "Admin - Paramètres Plateforme"
+                ],
+                "summary": "Update (/api/admin/settings)",
+                "description": "Met à jour un ou plusieurs paramètres de la plateforme dans une transaction atomique.\nToute modification de paramètre financier ou tarifaire est strictement bloquée\npour tout utilisateur autre que M. Justin MAGNIDE (`isFinancialOwner()`).",
+                "operationId": "260443a06b662ee1c0f3e2524d2fb47a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}/prendre-en-charge": {
+            "post": {
+                "tags": [
+                    "Admin - Matching Recherches"
+                ],
+                "summary": "Prendre en charge (/api/admin/demandes-clients/{id}/prendre-en-charge)",
+                "description": "Assigne formellement la demande de recherche à l'administrateur connecté\n(ou permet au Super Admin Principal de réattribuer à un gestionnaire précis).\nEmpêche la double prise en charge concurrente grâce à un verrouillage SQL.",
+                "operationId": "3695ae347abed0fbfc43efbf6d9985b0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}/matching-biens": {
+            "get": {
+                "tags": [
+                    "Admin - Matching Recherches"
+                ],
+                "summary": "Matching biens (/api/admin/demandes-clients/{id}/matching-biens)",
+                "description": "Algorithme multicritères de rapprochement (Matching Engine) entre la demande et le catalogue publié.",
+                "operationId": "7a20bc1176eb96991c32227d3c89c3b1",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}/associer-bien": {
+            "post": {
+                "tags": [
+                    "Admin - Matching Recherches"
+                ],
+                "summary": "Associer bien (/api/admin/demandes-clients/{id}/associer-bien)",
+                "description": "Associe formellement un ou plusieurs biens disponibles (publiés) au dossier client\net expédie une notification (SMS + Notification interne in-app) au client.",
+                "operationId": "9f4b0040bce97b1075276fbb39a65869",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/demandes-clients/{id}/cloturer": {
+            "post": {
+                "tags": [
+                    "Admin - Matching Recherches"
+                ],
+                "summary": "Cloturer (/api/admin/demandes-clients/{id}/cloturer)",
+                "description": "Clôture formelle de la demande de recherche avec validation stricte des transitions,\ndes permissions et des règles d'expiration.",
+                "operationId": "88d39ee64d6e39fc4d7ddf3d4cbd7d25",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/securite/revoquer-tous-demasquages": {
+            "post": {
+                "tags": [
+                    "Admin - Audit & Sécurité"
+                ],
+                "summary": "Revoquer tous demasquages (/api/admin/securite/revoquer-tous-demasquages)",
+                "description": "Révocation d'urgence immédiate de toutes les autorisations de démasquage actives.\nAccessible par Super Admin Principal et Super Admin Tech.",
+                "operationId": "7ff2f82a08125839cd89ae965d138e60",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/securite/alertes": {
+            "get": {
+                "tags": [
+                    "Admin - Audit & Sécurité"
+                ],
+                "summary": "Alertes (/api/admin/securite/alertes)",
+                "description": "Consulte le journal des alertes de sécurité applicatives (Tripwire, RBAC, etc.).\nJustin : Accès intégral.\nTech : Accès technique (hors tentatives ciblant le compte de Justin).",
+                "operationId": "69b2dc21a3d3570eb7ae8f848df034b8",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/dashboard": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Dashboard (/api/super-admin/dashboard)",
+                "description": "Point d'entrée unifié du tableau de bord Super Administrateur (/api/super-admin/dashboard).\nAccessible au Super Admin Principal (vue complète) et au Super Admin Technique (vue opérationnelle & technique sans finance).",
+                "operationId": "489cdb1aca5bc4b6428f83a0ed86ad16",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/dashboard/super-admin": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Overview (/api/admin/dashboard/super-admin)",
+                "description": "Centre de supervision unifié pour le Super Administrateur Principal.\nToutes les données proviennent exclusivement d'agrégations réelles en base de données.",
+                "operationId": "bf53be5e874ccbd1b4dbf6fe995c807a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/supervision/notifications": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Notifications (/api/super-admin/supervision/notifications)",
+                "description": "Centre de notifications de supervision pour le Super Administrateur authentifié.\nSupporte le filtrage par catégorie (publications | visites | recherches), unread_only et since_id (polling temps réel).",
+                "operationId": "5d502f33e4733cb0c9f352f9dff8a9c7",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/supervision/publications/{id}": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Show publication (/api/super-admin/supervision/publications/{id})",
+                "description": "Fiche de supervision complète d'une publication immobilière (accessible AVANT validation).\nExpose l'intégralité des informations du bien, médias, documents et profil complet de l'auteur.\nStrictement réservé aux Super Administrateurs (middleware super_admin).",
+                "operationId": "f324529badefb845bae35fcef0c22186",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/supervision/visites/{id}": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Show visite (/api/super-admin/supervision/visites/{id})",
+                "description": "Fiche de supervision complète d'une demande de visite physique.\nExpose toutes les informations de la visite, du bien, du demandeur et son historique de visites.",
+                "operationId": "26829e68baa908bd854d994cbd267d65",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/supervision/demandes/{id}": {
+            "get": {
+                "tags": [
+                    "Super Admin"
+                ],
+                "summary": "Show demande (/api/super-admin/supervision/demandes/{id})",
+                "description": "Fiche de supervision complète d'une demande de recherche immobilière.\nExpose tous les critères de recherche, biens associés, historique et profil complet du demandeur.",
+                "operationId": "e0fb1c56e45df26fcd3d334d91a3c6ca",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/tech/system-health": {
+            "get": {
+                "tags": [
+                    "Technique & Santé Système"
+                ],
+                "summary": "Health (/api/tech/system-health)",
+                "description": "Rapport d'état de santé et de diagnostic de l'infrastructure.\nAccessible au Super Admin Technique et au Super Admin Principal.\nRègle stricte : zéro donnée monétaire ou financière.",
+                "operationId": "06e66c998e3fa4e0c1dc2e14c4980d57",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/planifier": {
+            "post": {
+                "tags": [
+                    "Admin - Visites Opérationnelles"
+                ],
+                "summary": "Planifier (/api/admin/visites/{id}/planifier)",
+                "description": "Planifie ou replanifie la visite physique (date, heure, consignes de rendez-vous) et la passe en 'confirmed'.",
+                "operationId": "ae6026ab72ca8b2a74ae49d8a3482b69",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/compte-rendu": {
+            "post": {
+                "tags": [
+                    "Admin - Visites Opérationnelles"
+                ],
+                "summary": "Compte rendu (/api/admin/visites/{id}/compte-rendu)",
+                "description": "Saisit le compte-rendu après réalisation de la visite sur le terrain et passe le statut en 'completed'.",
+                "operationId": "9c84ef16589910aebf282897e7659499",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/cloturer": {
+            "post": {
+                "tags": [
+                    "Admin - Visites Opérationnelles"
+                ],
+                "summary": "Cloturer (/api/admin/visites/{id}/cloturer)",
+                "description": "Clôture formelle du dossier de visite avec enregistrement de l'issue.",
+                "operationId": "5a69790962eb67682a91989a7b6700cf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/escalader-offre": {
+            "post": {
+                "tags": [
+                    "Admin - Visites Opérationnelles"
+                ],
+                "summary": "Escalader offre (/api/admin/visites/{id}/escalader-offre)",
+                "description": "Escalade commerciale majeure : Notifie Justin MAGNIDE pour négociation directe de l'offre.",
+                "operationId": "96fe81ff91c678ab103f540c23d13eeb",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites": {
+            "get": {
+                "tags": [
+                    "Admin - Visites"
+                ],
+                "summary": "Index (/api/admin/visites)",
+                "description": "Liste paginée des visites avec masquage conditionnel, filtrage territorial,\nrecherche multicritères et statistiques réelles.",
+                "operationId": "acfc23509409f670399ef3e5e332bb9c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}": {
+            "get": {
+                "tags": [
+                    "Admin - Visites"
+                ],
+                "summary": "Show (/api/admin/visites/{id})",
+                "description": "Fiche unitaire d'une visite avec protection Anti-IDOR.",
+                "operationId": "0844b2f739ad564990eae7b762c58477",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/historique": {
+            "get": {
+                "tags": [
+                    "Admin - Visites"
+                ],
+                "summary": "Historique (/api/admin/visites/{id}/historique)",
+                "description": "Historique d'audit d'une visite physique issu du système de journalisation globale (audit_logs).",
+                "operationId": "8b403726b95b3864ea1a4583e4196385",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/statut": {
+            "patch": {
+                "tags": [
+                    "Admin - Visites"
+                ],
+                "summary": "Update statut (/api/admin/visites/{id}/statut)",
+                "description": "Met à jour le statut opérationnel d'une visite avec validation stricte des transitions.",
+                "operationId": "7b48996df8befb0a5d14654b44ee4b12",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/visites/{id}/assigner-zone": {
+            "post": {
+                "tags": [
+                    "Admin - Visites"
+                ],
+                "summary": "Assigner zone (/api/admin/visites/{id}/assigner-zone)",
+                "description": "Assigne dynamiquement une visite physique à une zone géographique et à un Chef de zone\n(rôle 'Responsable de zone') effectivement rattaché à cette zone, avec option d'Agent terrain secondaire.\nCrée automatiquement la notification interne correspondante de manière atomique.\nRéservé aux Super Admins et à la Secrétaire.",
+                "operationId": "a1a4383d7fb4e493a12ba2d1f8f4033c",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/zones": {
+            "get": {
+                "tags": [
+                    "Admin - Zones Géographiques"
+                ],
+                "summary": "Index (/api/admin/zones)",
+                "description": "Liste l'ensemble des zones géographiques.\nAccessible à tous les administrateurs.",
+                "operationId": "41f5da70d471f4ac592486068eaf80c5",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Admin - Zones Géographiques"
+                ],
+                "summary": "Store (/api/admin/zones)",
+                "description": "Crée une nouvelle zone géographique.\nRéservé aux Super Administrateurs.",
+                "operationId": "b931c9926c9e83b967ea82e1de2ad639",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/zones/{id}/chefs-de-zone": {
+            "get": {
+                "tags": [
+                    "Admin - Zones Géographiques"
+                ],
+                "summary": "Chefs de zone (/api/admin/zones/{id}/chefs-de-zone)",
+                "description": "Retourne dynamiquement uniquement les Chefs de zone (rôle 'Responsable de zone')\neffectivement rattachés à la zone géographique sélectionnée.",
+                "operationId": "e68a0cf13d06dabeca58e1258eada3a0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/zones/{id}": {
+            "patch": {
+                "tags": [
+                    "Admin - Zones Géographiques"
+                ],
+                "summary": "Update (/api/admin/zones/{id})",
+                "description": "Met à jour une zone géographique (limites ou activation/désactivation).\nRéservé aux Super Administrateurs.",
+                "operationId": "000101ac2e3c362c48fb7cd51e0870dd",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/mes-proprietes": {
+            "get": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Mes proprietes (/api/mes-proprietes)",
+                "description": "Liste les différents postes créés par l'utilisateur connecté.",
+                "operationId": "f73a7e4c061f77ba9b7635f4d01a5947",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fil-actualite": {
+            "get": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Fil actualite (/api/fil-actualite)",
+                "description": "Fil d'actualité des biens immobiliers publiés.\nAccessible aux clients et visiteurs avec défilement et filtres de recherche.\nPour les utilisateurs n'ayant pas débloqué le bien (50 FCFA), les coordonnées et documents sont masqués.",
+                "operationId": "5a1970d028f4c8b0d5693d822eab11b3",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/proprietes": {
+            "get": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Fil actualite (/api/proprietes)",
+                "description": "Fil d'actualité des biens immobiliers publiés.\nAccessible aux clients et visiteurs avec défilement et filtres de recherche.\nPour les utilisateurs n'ayant pas débloqué le bien (50 FCFA), les coordonnées et documents sont masqués.",
+                "operationId": "7184b69fd27d581bee8f7bedb776ba47",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Poste proprietes (/api/proprietes)",
+                "description": "Publie une nouvelle propriété avec souscription Kkiapay selon le rôle :\n- Seules les maisons et chambres peuvent être louées (une parcelle ne se loue pas).\n- Pour la location : les documents ne sont pas nécessaires.\n- Pour la vente de maison ou parcelle : au moins un document justificatif (max 12 Mo) est obligatoire.\n- Avance_mois : existe seulement en cas de location (en vente, il vaut 0).\n- Frais de souscription Kkiapay :\n    * Client : 500 FCFA (owner_post_submission)\n    * Agent immobilier : 100 FCFA (agent_post)\n    * Admin : 0 FCFA",
+                "operationId": "ba926498fc68d49bab91a61309c4ae1e",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/proprietes/{id}": {
+            "get": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Show (/api/proprietes/{id})",
+                "description": "Affiche les détails d'un poste spécifique.\nSi l'utilisateur n'a pas encore payé les 50 FCFA (et n'est ni propriétaire ni admin),\nles coordonnées exactes et documents sont masqués.",
+                "operationId": "8e4fc9d23a740540e33ddcf582eec7fb",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Update (/api/proprietes/{id})",
+                "description": "Modifie un poste existant appartenant à l'utilisateur (ou modifiable par un Admin).",
+                "operationId": "30e5f183639d0a069a97cd753488726a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Destroy (/api/proprietes/{id})",
+                "description": "Supprime un poste de propriété et tous ses fichiers physiques associés.",
+                "operationId": "f832a2bcfb10781bb7f66552c9adaedd",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/proprietes/{id}/debloquer": {
+            "post": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Debloquer details (/api/proprietes/{id}/debloquer)",
+                "description": "Débloque les coordonnées et détails masqués d'un bien immobilier moyennant 50 FCFA.\nSi le client a déjà payé pour ce même bien, il ne repaye plus.",
+                "operationId": "447a3786bb7f31e899f7eb22210a44b2",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/proprietes/{id}/payer-vue": {
+            "post": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Debloquer details (/api/proprietes/{id}/payer-vue)",
+                "description": "Débloque les coordonnées et détails masqués d'un bien immobilier moyennant 50 FCFA.\nSi le client a déjà payé pour ce même bien, il ne repaye plus.",
+                "operationId": "31cf1bb7aeac9720bfba26c3aad2f7ae",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/poste-proprietes": {
+            "post": {
+                "tags": [
+                    "Propriétés"
+                ],
+                "summary": "Poste proprietes (/api/poste-proprietes)",
+                "description": "Publie une nouvelle propriété avec souscription Kkiapay selon le rôle :\n- Seules les maisons et chambres peuvent être louées (une parcelle ne se loue pas).\n- Pour la location : les documents ne sont pas nécessaires.\n- Pour la vente de maison ou parcelle : au moins un document justificatif (max 12 Mo) est obligatoire.\n- Avance_mois : existe seulement en cas de location (en vente, il vaut 0).\n- Frais de souscription Kkiapay :\n    * Client : 500 FCFA (owner_post_submission)\n    * Agent immobilier : 100 FCFA (agent_post)\n    * Admin : 0 FCFA",
+                "operationId": "9d19a624dfa8ad806bc17d8e1e306959",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/demandes-recherche": {
+            "post": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Poste demande recherche (/api/demandes-recherche)",
+                "description": "Permet à un client de publier une demande de recherche de bien immobilier.",
+                "operationId": "78accca28ebcd2f814f08d470d77b372",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "get": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Mes demandes (/api/demandes-recherche)",
+                "description": "Permet à un client de consulter la liste de ses propres demandes de recherche.",
+                "operationId": "94f5dac4e2c956b904bdd210dbfd528c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/poste-demande-recherche": {
+            "post": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Poste demande recherche (/api/poste-demande-recherche)",
+                "description": "Permet à un client de publier une demande de recherche de bien immobilier.",
+                "operationId": "5fce163f7f7a3a1667fe9f6c6d33b352",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/demandes-recherche/{id}": {
+            "put": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Modifier demande (/api/demandes-recherche/{id})",
+                "description": "Permet à un client de modifier l'une de ses demandes de recherche.",
+                "operationId": "89371e29780425be1d1cb258be02cb4d",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "get": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Show (/api/demandes-recherche/{id})",
+                "description": "Permet à un client de consulter les détails d'une de ses demandes de recherche.",
+                "operationId": "abaf85dd5572227915a4e956744ff26a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Supprimer demande (/api/demandes-recherche/{id})",
+                "description": "Permet à un client de supprimer l'une de ses demandes de recherche.",
+                "operationId": "a18f7325d255ca3e45b159466557dda4",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/mes-demandes-recherche": {
+            "get": {
+                "tags": [
+                    "Demandes de Recherche"
+                ],
+                "summary": "Mes demandes (/api/mes-demandes-recherche)",
+                "description": "Permet à un client de consulter la liste de ses propres demandes de recherche.",
+                "operationId": "bcfd36c144550b976f96a867fce2cec4",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/proprietes/{propertyId}/documents": {
+            "get": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Index (/api/proprietes/{propertyId}/documents)",
+                "description": "Liste les documents administratifs d'une propriété (avec contrôle d'accès).",
+                "operationId": "573f164b2399e891f4c5086fe24755ec",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Store (/api/proprietes/{propertyId}/documents)",
+                "description": "Ajoute un ou plusieurs documents administratifs après publication d'un bien.",
+                "operationId": "01ffec59362e9edf09adb83286316b29",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/proprietes/{propertyId}/documents/{documentId}/download": {
+            "get": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Download (/api/proprietes/{propertyId}/documents/{documentId}/download)",
+                "description": "Consultation ou téléchargement sécurisé d'un document administratif.\nLes fichiers sensibles ne sont pas exposés publiquement : contrôle d'accès serveur obligatoire.",
+                "operationId": "ee1a40f6324075316a7acff6d81402c8",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/proprietes/{propertyId}/documents/{documentId}/signed-url": {
+            "post": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Signed url (/api/proprietes/{propertyId}/documents/{documentId}/signed-url)",
+                "description": "Génère une URL signée temporaire (TTL 2 minutes) pour permettre la consultation /\nle téléchargement sécurisé depuis les applications mobiles natives (iOS/Android)\nsans jamais exposer de token d'authentification dans l'URL.",
+                "operationId": "904ca9a46fa8ac6f3204cbc908bb3ac3",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/proprietes/{propertyId}/documents/{documentId}/signed-download": {
+            "get": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Signed download (/api/proprietes/{propertyId}/documents/{documentId}/signed-download)",
+                "description": "Téléchargement sécurisé par signature HMAC temporaire Laravel (middleware `signed`).",
+                "operationId": "d55c028a68126838e14d8043dbcc467b",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/proprietes/{propertyId}/documents/{documentId}": {
+            "put": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Replace (/api/proprietes/{propertyId}/documents/{documentId})",
+                "description": "Remplace un document administratif existant (fichier et/ou type) avec nettoyage sécurisé de l'ancien fichier.",
+                "operationId": "6735f1618c85a303bd25a2879fccf432",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Documents Fonciers"
+                ],
+                "summary": "Destroy (/api/proprietes/{propertyId}/documents/{documentId})",
+                "description": "Supprime un document administratif existant et son fichier physique si non partagé.",
+                "operationId": "c5da373614f0bbf6c118e630d6626f0a",
+                "parameters": [
+                    {
+                        "name": "propertyId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "documentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/inquiries": {
+            "post": {
+                "tags": [
+                    "Demandes & Inquiries"
+                ],
+                "summary": "Store (/api/inquiries)",
+                "description": "Enregistre une demande d'action sur un bien (demande de visite, prise de RDV,\ncontact propriétaire/agent) ou un formulaire client complet.\nAccessible connecté ou non (les coordonnées Nom, Prénom, Téléphone, E-mail sont toujours enregistrées).",
+                "operationId": "824d03d40beac7b0ae60df5a47fa59df",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/proprietes/{propertyIdParam}/inquiries": {
+            "post": {
+                "tags": [
+                    "Demandes & Inquiries"
+                ],
+                "summary": "Store (/api/proprietes/{propertyIdParam}/inquiries)",
+                "description": "Enregistre une demande d'action sur un bien (demande de visite, prise de RDV,\ncontact propriétaire/agent) ou un formulaire client complet.\nAccessible connecté ou non (les coordonnées Nom, Prénom, Téléphone, E-mail sont toujours enregistrées).",
+                "operationId": "b1963e16a950e1e54cc207371a0f2004",
+                "parameters": [
+                    {
+                        "name": "propertyIdParam",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/mes-inquiries": {
+            "get": {
+                "tags": [
+                    "Demandes & Inquiries"
+                ],
+                "summary": "Mes demandes (/api/mes-inquiries)",
+                "description": "Liste les demandes / contacts / rendez-vous envoyés par l'utilisateur connecté.",
+                "operationId": "c4180be7c5db495df1111cf90b14fc5c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/agent/dashboard": {
+            "get": {
+                "tags": [
+                    "Demandes & Inquiries"
+                ],
+                "summary": "Agent dashboard (/api/agent/dashboard)",
+                "description": "Tableau de bord pour l'Agent Immobilier uniquement (RÈGLE DE MONOPOLE E-MOBILIER) :\n- Interdit aux Clients propriétaires (un client ne voit JAMAIS les demandes faites sur ses biens).\n- L'Agent voit ses biens + les demandes de visite sur ses biens avec UNIQUEMENT le nom/prénom du client\n  (téléphone et email strictement masqués, zéro CRM contact direct).",
+                "operationId": "685aae98c296b15a003b76a4b2d40642",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/inquiries/{id}/statut": {
+            "patch": {
+                "tags": [
+                    "Demandes & Inquiries"
+                ],
+                "summary": "Update statut (/api/inquiries/{id}/statut)",
+                "description": "Met à jour le statut d'une demande (Agent destinataire, Admin, ou annulation par le demandeur).",
+                "operationId": "0fca9b025a20d51d2891b7ce00a51354",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/demande-visite": {
+            "post": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Demande visite (/api/demande-visite)",
+                "description": "Enregistre une nouvelle demande de visite physique après validation obligatoire du paiement de 500 FCFA.\nRÈGLES DE MONOPOLE E-MOBILIER :\n1. Si le bien appartient à un client propriétaire : le client propriétaire n'en saura RIEN (target_agent_id = null).\n2. Si le bien appartient à un agent immobilier : target_agent_id = agent.\n3. Notifications push envoyées à l'Admin (détails complets) et à l'Agent (nom et prénom uniquement).",
+                "operationId": "a45d9140b9baf1ce99afbc1a16400253",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/visites": {
+            "post": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Demande visite (/api/visites)",
+                "description": "Enregistre une nouvelle demande de visite physique après validation obligatoire du paiement de 500 FCFA.\nRÈGLES DE MONOPOLE E-MOBILIER :\n1. Si le bien appartient à un client propriétaire : le client propriétaire n'en saura RIEN (target_agent_id = null).\n2. Si le bien appartient à un agent immobilier : target_agent_id = agent.\n3. Notifications push envoyées à l'Admin (détails complets) et à l'Agent (nom et prénom uniquement).",
+                "operationId": "5ebeee30c8ba409e7b777af31ce62273",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "get": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Mes visites (/api/visites)",
+                "description": "Liste les visites selon le rôle et les règles strictes de monopole E-Mobilier :\n- Admin : Voit TOUTES les demandes de visite avec TOUS les détails (contacts, montants, adresses).\n- Agent mobilier : Voit juste qu'il a une demande, avec UNIQUEMENT le nom et prénom du demandeur (téléphone et email masqués).\n- Client : Voit UNIQUEMENT ses propres demandes de visite (s'il est propriétaire d'un bien visité, il n'en sait RIEN).",
+                "operationId": "4d80673880a6f13587b9ea17f33090cb",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/mes-visites": {
+            "get": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Mes visites (/api/mes-visites)",
+                "description": "Liste les visites selon le rôle et les règles strictes de monopole E-Mobilier :\n- Admin : Voit TOUTES les demandes de visite avec TOUS les détails (contacts, montants, adresses).\n- Agent mobilier : Voit juste qu'il a une demande, avec UNIQUEMENT le nom et prénom du demandeur (téléphone et email masqués).\n- Client : Voit UNIQUEMENT ses propres demandes de visite (s'il est propriétaire d'un bien visité, il n'en sait RIEN).",
+                "operationId": "ff9f7ed4a26f0efd2b004146b856da3a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/visites/{id}": {
+            "get": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Show (/api/visites/{id})",
+                "description": "Affiche les détails d'une visite spécifique avec respect des droits de monopole.",
+                "operationId": "f3cf448e6be47e5699c6e21f6d03d89f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/visites/{id}/annuler": {
+            "post": {
+                "tags": [
+                    "Visites Client"
+                ],
+                "summary": "Annuler visite (/api/visites/{id}/annuler)",
+                "description": "Permet au client demandeur ou à l'admin d'annuler une demande de visite en attente.",
+                "operationId": "52d4b46f29072c211502426a66dbe5df",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/notifications/audit": {
+            "get": {
+                "tags": [
+                    "Finance - Audit Notifications"
+                ],
+                "summary": "Index (/api/finance/notifications/audit)",
+                "description": "Journal exhaustif des notifications financières expédiées (WhatsApp, SMS, Push).\nAccessible UNIQUEMENT par M. Justin MAGNIDE (financial_owner).",
+                "operationId": "4b400c4f4979397d61695d12f0bef318",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/securite/verifier-integrite": {
+            "post": {
+                "tags": [
+                    "Finance - Sécurité"
+                ],
+                "summary": "Verifier integrite (/api/finance/securite/verifier-integrite)",
+                "description": "Parcourt toute la chaîne cryptographique du Grand Livre (HMAC Hash Chaining).\nAccessible UNIQUEMENT par M. Justin MAGNIDE (financial_owner).",
+                "operationId": "c4cdd9b6a699b00c195c209202d1040a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/securite/geler-retraits": {
+            "post": {
+                "tags": [
+                    "Finance - Sécurité"
+                ],
+                "summary": "Geler retraits (/api/finance/securite/geler-retraits)",
+                "description": "Active le coupe-circuit d'urgence suspendant immédiatement tous les retraits financiers.",
+                "operationId": "9d1209d1840165488fddb33df1d65b1f",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/securite/degeler-retraits": {
+            "post": {
+                "tags": [
+                    "Finance - Sécurité"
+                ],
+                "summary": "Degeler retraits (/api/finance/securite/degeler-retraits)",
+                "description": "Lève le gel d'urgence des retraits.",
+                "operationId": "fa2763299111253be0a273c49c2a13c0",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/securite/statut": {
+            "get": {
+                "tags": [
+                    "Finance - Sécurité"
+                ],
+                "summary": "Statut (/api/finance/securite/statut)",
+                "description": "Statut de sécurité du Coffre-Fort.",
+                "operationId": "87526bf2d01e6736d3122a8dc97b45f8",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/tableau-de-bord": {
+            "get": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Tableau de bord (/api/finance/tableau-de-bord)",
+                "description": "Tableau de bord financier temps réel (Trésorerie, flux globaux, recettes).",
+                "operationId": "a5dcbf1c89bd5e85c473f399ae3ed9b0",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/transactions": {
+            "get": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Transactions (/api/finance/transactions)",
+                "description": "Grand Livre Comptable complet des flux monétaires.",
+                "operationId": "38c33905bbf28a99c2913f57cbf84da9",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/transactions/export": {
+            "get": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Export (/api/finance/transactions/export)",
+                "description": "Export comptable certifié (JSON / CSV).",
+                "operationId": "e8fce98b78540b6a7ccf7cf8a0eed138",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/webhooks": {
+            "get": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Webhooks (/api/finance/webhooks)",
+                "description": "Journal des Webhooks financiers avec charges utiles intégrales.",
+                "operationId": "8ed982fa7a9804c49d72cdcbbca106de",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/retraits": {
+            "get": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Retraits (/api/finance/retraits)",
+                "description": "Historique des ordres de retrait (Payouts).",
+                "operationId": "eec55470580df04812d05f76ceaacc6a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/retraits/initier": {
+            "post": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Initier retrait (/api/finance/retraits/initier)",
+                "description": "ÉTAPE 1 DU RETRAIT : Initiation d'une demande de retrait vers le compte officiel.",
+                "operationId": "16160a7bfcabf09827fa9a5bc1ba9665",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/retraits/{id}/confirmer-otp": {
+            "post": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Confirmer otp (/api/finance/retraits/{id}/confirmer-otp)",
+                "description": "ÉTAPE 2 DU RETRAIT : Confirmation par code OTP et exécution du virement.",
+                "operationId": "d1e76f55f7d3439fb3e59ca2e2744609",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/finance/retraits/{id}/annuler": {
+            "post": {
+                "tags": [
+                    "Finance - Coffre-Fort"
+                ],
+                "summary": "Annuler retrait (/api/finance/retraits/{id}/annuler)",
+                "description": "Annule une demande de retrait en attente d'OTP.",
+                "operationId": "62109417afbf9c4c1b0c0393a69b6178",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/paiements/initier": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Initier (/api/paiements/initier)",
+                "description": "ÉTAPE 1 : Initiation d'une intention de paiement côté serveur.\nLe client ne définit JAMAIS le montant ; le serveur génère une référence interne unique,\nfixe le tarif officiel depuis la BDD et vérifie l'acceptation des CGU.",
+                "operationId": "8e22d711cc7129333a86cd96e9b846ce",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/kkiapay/webhook": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Webhook (/api/kkiapay/webhook)",
+                "description": "Traitement asynchrone des Webhooks de paiement Kkiapay.\nVérification d'authenticité (x-kkiapay-secret), vérification S2S obligatoire et idempotence stricte.",
+                "operationId": "47cba7683d7df6b61ed0677e3a31f19f",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/paiements/webhook/{gateway}": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Webhook (/api/paiements/webhook/{gateway})",
+                "description": "Traitement asynchrone des Webhooks de paiement Kkiapay.\nVérification d'authenticité (x-kkiapay-secret), vérification S2S obligatoire et idempotence stricte.",
+                "operationId": "099fa7b7ea343fb72cf5228e0c25de31",
+                "parameters": [
+                    {
+                        "name": "gateway",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/kkiapay/verify": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Verify (/api/kkiapay/verify)",
+                "description": "Vérification serveur-à-serveur déclenchée automatiquement après callback JS Kkiapay.\nLe frontend ne décide jamais du succès : seul ce endpoint vérifie auprès de Kkiapay et valide.",
+                "operationId": "af16278a474639993a02a763ce44daab",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/paiements/verifier": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Verify (/api/paiements/verifier)",
+                "description": "Vérification serveur-à-serveur déclenchée automatiquement après callback JS Kkiapay.\nLe frontend ne décide jamais du succès : seul ce endpoint vérifie auprès de Kkiapay et valide.",
+                "operationId": "ce46eae5e5881d1a6911d4af769a85a9",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/paiements/{ref}/statut": {
+            "get": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Statut (/api/paiements/{ref}/statut)",
+                "description": "Consultation & rafraîchissement du statut réel d'un paiement via sa référence interne (PAY-...)\nPermet de retrouver et réconcilier un paiement après fermeture accidentelle du navigateur.",
+                "operationId": "43cf875d0263ee0141ad4a545d64c887",
+                "parameters": [
+                    {
+                        "name": "ref",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/paiements/{ref}/annuler": {
+            "post": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Annuler (/api/paiements/{ref}/annuler)",
+                "description": "Marque un paiement en attente comme annulé lorsque l'utilisateur ferme/annule le widget Kkiapay.",
+                "operationId": "d25a302d107c678cbccf21316c98bb27",
+                "parameters": [
+                    {
+                        "name": "ref",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/mes-paiements": {
+            "get": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Mes paiements (/api/mes-paiements)",
+                "description": "Liste paginée des paiements réels de l'utilisateur connecté (base de données serveur).",
+                "operationId": "5a0072fef2136b3d1d8daa4dea2c5a9e",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/paiements/{ref}/recu": {
+            "get": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Recu (/api/paiements/{ref}/recu)",
+                "description": "Délivre le reçu officiel numérique de paiement (recherche par référence interne OU ID Kkiapay).",
+                "operationId": "22fc4a321cd2936adc355e016dfad628",
+                "parameters": [
+                    {
+                        "name": "ref",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/tech/webhooks/health": {
+            "get": {
+                "tags": [
+                    "Technique & Santé Système"
+                ],
+                "summary": "Health (/api/tech/webhooks/health)",
+                "description": "Moniteur de santé et de connectivité technique des webhooks.\nAccessible au Super Admin Technique et au Super Admin Principal.\nRÈGLE STRICTE : Purgé de tout montant financier et de tout contenu monétaire.",
+                "operationId": "314cf5491daac6ac02c34e3274f66a2b",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/inscription": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Inscription (/api/inscription)",
+                "description": "Inscription d'un nouvel utilisateur (Client ou Agent immobilier).",
+                "operationId": "f0150fc9e910297a6475de4bd1dc2488",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/authentification": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Authentification (/api/authentification)",
+                "description": "Authentification des utilisateurs classiques (/api/login et /api/authentification).\nAutorise Secrétaire, Chef de zone (Responsable de zone), Agent mobilier, Client, Admin.\nRefuse strictement les comptes Super Administrateur (qui doivent utiliser /super-admin/login).",
+                "operationId": "2aadf5d0168470c12d5c3568d448b2b9",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/login": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Authentification (/api/login)",
+                "description": "Authentification des utilisateurs classiques (/api/login et /api/authentification).\nAutorise Secrétaire, Chef de zone (Responsable de zone), Agent mobilier, Client, Admin.\nRefuse strictement les comptes Super Administrateur (qui doivent utiliser /super-admin/login).",
+                "operationId": "1c2e040bae8867e8cddb81abb02e8f19",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/super-admin/login": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Super admin login (/api/super-admin/login)",
+                "description": "Authentification exclusivement réservée au Super Administrateur (/api/super-admin/login).\nRefuse tout compte ne possédant pas réellement le rôle Super Admin en base de données.",
+                "operationId": "c0f052721e6a69b51c015487e9df70f2",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/authentification/verifier-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Verifier otp2 fa (/api/authentification/verifier-otp)",
+                "description": "Étape 2 de l'authentification Admin classique (Secrétaire, Responsable de zone, Admin) : Validation OTP.",
+                "operationId": "90757d4c9d37f69f0da1f2568c20cd9d",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/login/verifier-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Verifier otp2 fa (/api/login/verifier-otp)",
+                "description": "Étape 2 de l'authentification Admin classique (Secrétaire, Responsable de zone, Admin) : Validation OTP.",
+                "operationId": "42e22e887e6ce8251e2c9e188aadb542",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/super-admin/login/verifier-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Super admin verifier otp2 fa (/api/super-admin/login/verifier-otp)",
+                "description": "Étape 2 de l'authentification Super Administrateur : Validation OTP (2FA).",
+                "operationId": "4b877fb322deddad08e158c8860bf66a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/authentification/renvoyer-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Renvoyer otp2 fa (/api/authentification/renvoyer-otp)",
+                "description": "Renvoi d'un nouveau code OTP pour le portail classique.",
+                "operationId": "4ec7eefb9cfa169134dc0751ed79907b",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/login/renvoyer-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Renvoyer otp2 fa (/api/login/renvoyer-otp)",
+                "description": "Renvoi d'un nouveau code OTP pour le portail classique.",
+                "operationId": "b34f89606de126eb91ad4fcdd172be5c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/super-admin/login/renvoyer-otp": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Super admin renvoyer otp2 fa (/api/super-admin/login/renvoyer-otp)",
+                "description": "Renvoi d'un nouveau code OTP pour le portail Super Administrateur.",
+                "operationId": "d2ef6fd60d48f92911c45636bea86e2b",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    }
+                }
+            }
+        },
+        "/api/deconnexion": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Deconnexion (/api/deconnexion)",
+                "description": "Déconnexion sécurisée de l'utilisateur authentifié (révocation du token + invalidation de session).",
+                "operationId": "2588b9fc4a2d9a6e85b9d6e82c70a6d5",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/user/logout": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Deconnexion (/api/user/logout)",
+                "description": "Déconnexion sécurisée de l'utilisateur authentifié (révocation du token + invalidation de session).",
+                "operationId": "f64cd6c55ed9e8cb122f6ea3f7124b15",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/logout": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Super admin deconnexion (/api/super-admin/logout)",
+                "description": "Déconnexion sécurisée dédiée au Super Administrateur.",
+                "operationId": "2ad181d9d446713c499bc58d835754fc",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/user/space": {
+            "get": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Regular user space (/api/user/space)",
+                "description": "Espace d'accueil résolu pour un utilisateur classique authentifié (excluant Super Admin).",
+                "operationId": "097fd02c9502ef386a80170701c238b0",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/profil": {
+            "get": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Profil (/api/profil)",
+                "description": "Récupération du profil de l'utilisateur connecté (avec relecture fraîche des rôles BDD).",
+                "operationId": "944cd4771e2aa52df2861d73318b7b92",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Update profil (/api/profil)",
+                "description": "Mise à jour des informations de profil (nom, prénom, téléphone, e-mail).",
+                "operationId": "7b04ae649784aa30dc84f38e2389ff2a",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/super-admin/me": {
+            "get": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Profil (/api/super-admin/me)",
+                "description": "Récupération du profil de l'utilisateur connecté (avec relecture fraîche des rôles BDD).",
+                "operationId": "6b416bf730f79816287fdc788f7ef1f3",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/user/me": {
+            "get": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Profil (/api/user/me)",
+                "description": "Récupération du profil de l'utilisateur connecté (avec relecture fraîche des rôles BDD).",
+                "operationId": "94148b1e30f35b7ebe4ddb3e30897aa6",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/profil/photo": {
+            "post": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Update photo profil (/api/profil/photo)",
+                "description": "Mise à jour de la photo de profil de l'utilisateur connecté.",
+                "operationId": "c8a87d357523f55ee60c50531f69479e",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Authentification & Profil"
+                ],
+                "summary": "Delete photo profil (/api/profil/photo)",
+                "description": "Suppression de la photo de profil de l'utilisateur connecté.",
+                "operationId": "0f21de0a0a1ec1c7f779e9df8326aa47",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/kkiapay/config": {
+            "get": {
+                "tags": [
+                    "Paiements"
+                ],
+                "summary": "Config (/api/kkiapay/config)",
+                "description": "Retourne la configuration Kkiapay pour le frontend (widget de paiement).\nInclut les tarifs dynamiques de la plateforme selon le rôle de l'utilisateur connecté.",
+                "operationId": "2a6ec6801ba383a457821b8d0fe97427",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/device-token": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Store (/api/device-token)",
+                "description": "Enregistre ou actualise le jeton Push (Web/Mobile) rattaché à l'utilisateur connecté.",
+                "operationId": "d572193db5314debd8c24d4931ff5fb4",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/user/device-token": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Store (/api/user/device-token)",
+                "description": "Enregistre ou actualise le jeton Push (Web/Mobile) rattaché à l'utilisateur connecté.",
+                "operationId": "110be450968083399c8cf815d17026c2",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Destroy (/api/user/device-token)",
+                "description": "Supprime ou désactive le jeton Push lors de la déconnexion de l'appareil.",
+                "operationId": "bfd1f41bf95f2a2656b2555973070545",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications": {
+            "get": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Index (/api/notifications)",
+                "description": "Retourne le fil interne des alertes pour l'utilisateur connecté.\nFiltrage hermétique : les montants et coordonnées clients sont masqués pour les profils secondaires.",
+                "operationId": "0c06d090e0ede097e5e782d48b3ab676",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/{id}/lire": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Lire (/api/notifications/{id}/lire)",
+                "description": "Marque une notification comme lue.",
+                "operationId": "2b1fd924e0092ad67eeb4d1ff35a3a94",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/tout-lire": {
+            "post": {
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Tout lire (/api/notifications/tout-lire)",
+                "description": "Marque toutes les notifications de l'utilisateur comme lues.",
+                "operationId": "1d10a20123327a72b98e17fa99d38a0c",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/tech/notifications/logs": {
+            "get": {
+                "tags": [
+                    "Technique & Santé Système"
+                ],
+                "summary": "Index (/api/tech/notifications/logs)",
+                "description": "Journal technique des canaux d'envoi.\nAccessible par Super Admin Tech et Principal.\nRÈGLE DE SÉCURITÉ : Zéro montant, zéro contenu financier confidentiel.",
+                "operationId": "82b075c24dda7f9296b4a8d64533cecb",
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/tech/notifications/{id}/relancer": {
+            "post": {
+                "tags": [
+                    "Technique & Santé Système"
+                ],
+                "summary": "Relancer (/api/tech/notifications/{id}/relancer)",
+                "description": "Réinjecte une notification en échec dans la file d'attente (Dead Letter Queue).\nSans exposition de contenu monétaire.",
+                "operationId": "292d4f27733d2f9c2569cfc4a52e5ef3",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Succès"
+                    },
+                    "401": {
+                        "description": "Non authentifié"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "sanctum": {
+                "type": "http",
+                "description": "Token Laravel Sanctum (Bearer Token)",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Admin - Utilisateurs",
+            "description": "Admin - Utilisateurs"
+        },
+        {
+            "name": "Admin - KYC Agents",
+            "description": "Admin - KYC Agents"
+        },
+        {
+            "name": "Admin - Audit & Sécurité",
+            "description": "Admin - Audit & Sécurité"
+        },
+        {
+            "name": "Admin - Modération Catalogue",
+            "description": "Admin - Modération Catalogue"
+        },
+        {
+            "name": "Admin - Demandes Clients",
+            "description": "Admin - Demandes Clients"
+        },
+        {
+            "name": "Admin - Démasquage TTL",
+            "description": "Admin - Démasquage TTL"
+        },
+        {
+            "name": "Admin - Conformité Légale",
+            "description": "Admin - Conformité Légale"
+        },
+        {
+            "name": "Admin - Métriques Opérationnelles",
+            "description": "Admin - Métriques Opérationnelles"
+        },
+        {
+            "name": "Admin - Paramètres Plateforme",
+            "description": "Admin - Paramètres Plateforme"
+        },
+        {
+            "name": "Admin - Matching Recherches",
+            "description": "Admin - Matching Recherches"
+        },
+        {
+            "name": "Super Admin",
+            "description": "Super Admin"
+        },
+        {
+            "name": "Technique & Santé Système",
+            "description": "Technique & Santé Système"
+        },
+        {
+            "name": "Admin - Visites Opérationnelles",
+            "description": "Admin - Visites Opérationnelles"
+        },
+        {
+            "name": "Admin - Visites",
+            "description": "Admin - Visites"
+        },
+        {
+            "name": "Admin - Zones Géographiques",
+            "description": "Admin - Zones Géographiques"
+        },
+        {
+            "name": "Propriétés",
+            "description": "Propriétés"
+        },
+        {
+            "name": "Demandes de Recherche",
+            "description": "Demandes de Recherche"
+        },
+        {
+            "name": "Documents Fonciers",
+            "description": "Documents Fonciers"
+        },
+        {
+            "name": "Demandes & Inquiries",
+            "description": "Demandes & Inquiries"
+        },
+        {
+            "name": "Visites Client",
+            "description": "Visites Client"
+        },
+        {
+            "name": "Finance - Audit Notifications",
+            "description": "Finance - Audit Notifications"
+        },
+        {
+            "name": "Finance - Sécurité",
+            "description": "Finance - Sécurité"
+        },
+        {
+            "name": "Finance - Coffre-Fort",
+            "description": "Finance - Coffre-Fort"
+        },
+        {
+            "name": "Paiements",
+            "description": "Paiements"
+        },
+        {
+            "name": "Authentification & Profil",
+            "description": "Authentification & Profil"
+        },
+        {
+            "name": "Notifications",
+            "description": "Notifications"
+        }
+    ]
+}

@@ -7,11 +7,32 @@ use App\Models\DeviceToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class DeviceTokenController extends Controller
+
+use OpenApi\Attributes as OA;class DeviceTokenController extends Controller
 {
     /**
      * Enregistre ou actualise le jeton Push (Web/Mobile) rattaché à l'utilisateur connecté.
      */
+    #[OA\Post(
+        path: "/api/device-token",
+        summary: "Store (/api/device-token)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/user/device-token",
+        summary: "Store (/api/user/device-token)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -52,6 +73,16 @@ class DeviceTokenController extends Controller
     /**
      * Supprime ou désactive le jeton Push lors de la déconnexion de l'appareil.
      */
+    #[OA\Delete(
+        path: "/api/user/device-token",
+        summary: "Destroy (/api/user/device-token)",
+        tags: ["Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function destroy(Request $request): JsonResponse
     {
         $validated = $request->validate([

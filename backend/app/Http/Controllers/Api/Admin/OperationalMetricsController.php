@@ -10,12 +10,23 @@ use App\Models\Zone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class OperationalMetricsController extends Controller
+
+use OpenApi\Attributes as OA;class OperationalMetricsController extends Controller
 {
     /**
      * Synthèse des performances opérationnelles globales (Zéro FCFA).
      * Accessible par Super Admin Principal et Secrétaire.
      */
+    #[OA\Get(
+        path: "/api/admin/metriques/operations-globales",
+        summary: "Operations globales (/api/admin/metriques/operations-globales)",
+        tags: ["Admin - Métriques Opérationnelles"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function operationsGlobales(): JsonResponse
     {
         $debutMois = now()->startOfMonth();
@@ -69,6 +80,16 @@ class OperationalMetricsController extends Controller
     /**
      * Métriques de performance sectorielle par zone géographique.
      */
+    #[OA\Get(
+        path: "/api/admin/metriques/zone-performance",
+        summary: "Zone performance (/api/admin/metriques/zone-performance)",
+        tags: ["Admin - Métriques Opérationnelles"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function zonePerformance(Request $request): JsonResponse
     {
         $user = $request->user();

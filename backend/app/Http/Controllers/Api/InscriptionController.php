@@ -18,11 +18,20 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Spatie\Permission\Models\Role;
 
-class InscriptionController extends Controller
+
+use OpenApi\Attributes as OA;class InscriptionController extends Controller
 {
     /**
      * Inscription d'un nouvel utilisateur (Client ou Agent immobilier).
      */
+    #[OA\Post(
+        path: "/api/inscription",
+        summary: "Inscription (/api/inscription)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function inscription(InscriptionRequest $request): JsonResponse
     {
         try {
@@ -93,6 +102,22 @@ class InscriptionController extends Controller
      * Autorise Secrétaire, Chef de zone (Responsable de zone), Agent mobilier, Client, Admin.
      * Refuse strictement les comptes Super Administrateur (qui doivent utiliser /super-admin/login).
      */
+    #[OA\Post(
+        path: "/api/authentification",
+        summary: "Authentification (/api/authentification)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/login",
+        summary: "Authentification (/api/login)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function authentification(AuthentificationRequest $request): JsonResponse
     {
         return $this->handlePortalLogin($request, 'regular');
@@ -102,6 +127,14 @@ class InscriptionController extends Controller
      * Authentification exclusivement réservée au Super Administrateur (/api/super-admin/login).
      * Refuse tout compte ne possédant pas réellement le rôle Super Admin en base de données.
      */
+    #[OA\Post(
+        path: "/api/super-admin/login",
+        summary: "Super admin login (/api/super-admin/login)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function superAdminLogin(AuthentificationRequest $request): JsonResponse
     {
         return $this->handlePortalLogin($request, 'super_admin');
@@ -347,6 +380,22 @@ class InscriptionController extends Controller
     /**
      * Étape 2 de l'authentification Admin classique (Secrétaire, Responsable de zone, Admin) : Validation OTP.
      */
+    #[OA\Post(
+        path: "/api/authentification/verifier-otp",
+        summary: "Verifier otp2 fa (/api/authentification/verifier-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/login/verifier-otp",
+        summary: "Verifier otp2 fa (/api/login/verifier-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function verifierOtp2Fa(Request $request): JsonResponse
     {
         return $this->handleVerifyOtp2Fa($request, 'regular');
@@ -355,6 +404,14 @@ class InscriptionController extends Controller
     /**
      * Étape 2 de l'authentification Super Administrateur : Validation OTP (2FA).
      */
+    #[OA\Post(
+        path: "/api/super-admin/login/verifier-otp",
+        summary: "Super admin verifier otp2 fa (/api/super-admin/login/verifier-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function superAdminVerifierOtp2Fa(Request $request): JsonResponse
     {
         return $this->handleVerifyOtp2Fa($request, 'super_admin');
@@ -520,6 +577,22 @@ class InscriptionController extends Controller
     /**
      * Renvoi d'un nouveau code OTP pour le portail classique.
      */
+    #[OA\Post(
+        path: "/api/authentification/renvoyer-otp",
+        summary: "Renvoyer otp2 fa (/api/authentification/renvoyer-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/login/renvoyer-otp",
+        summary: "Renvoyer otp2 fa (/api/login/renvoyer-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function renvoyerOtp2Fa(Request $request): JsonResponse
     {
         return $this->handleResendOtp2Fa($request, 'regular');
@@ -528,6 +601,14 @@ class InscriptionController extends Controller
     /**
      * Renvoi d'un nouveau code OTP pour le portail Super Administrateur.
      */
+    #[OA\Post(
+        path: "/api/super-admin/login/renvoyer-otp",
+        summary: "Super admin renvoyer otp2 fa (/api/super-admin/login/renvoyer-otp)",
+        tags: ["Authentification & Profil"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function superAdminRenvoyerOtp2Fa(Request $request): JsonResponse
     {
         return $this->handleResendOtp2Fa($request, 'super_admin');
@@ -622,6 +703,26 @@ class InscriptionController extends Controller
     /**
      * Déconnexion sécurisée de l'utilisateur authentifié (révocation du token + invalidation de session).
      */
+    #[OA\Post(
+        path: "/api/deconnexion",
+        summary: "Deconnexion (/api/deconnexion)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/user/logout",
+        summary: "Deconnexion (/api/user/logout)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function deconnexion(Request $request): JsonResponse
     {
         return $this->handleLogout($request, false);
@@ -630,6 +731,16 @@ class InscriptionController extends Controller
     /**
      * Déconnexion sécurisée dédiée au Super Administrateur.
      */
+    #[OA\Post(
+        path: "/api/super-admin/logout",
+        summary: "Super admin deconnexion (/api/super-admin/logout)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function superAdminDeconnexion(Request $request): JsonResponse
     {
         return $this->handleLogout($request, true);
@@ -686,6 +797,16 @@ class InscriptionController extends Controller
     /**
      * Espace d'accueil résolu pour un utilisateur classique authentifié (excluant Super Admin).
      */
+    #[OA\Get(
+        path: "/api/user/space",
+        summary: "Regular user space (/api/user/space)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function regularUserSpace(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -712,6 +833,36 @@ class InscriptionController extends Controller
     /**
      * Récupération du profil de l'utilisateur connecté (avec relecture fraîche des rôles BDD).
      */
+    #[OA\Get(
+        path: "/api/profil",
+        summary: "Profil (/api/profil)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/super-admin/me",
+        summary: "Profil (/api/super-admin/me)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/user/me",
+        summary: "Profil (/api/user/me)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function profil(Request $request): JsonResponse
     {
         try {
@@ -745,6 +896,16 @@ class InscriptionController extends Controller
     /**
      * Mise à jour des informations de profil (nom, prénom, téléphone, e-mail).
      */
+    #[OA\Put(
+        path: "/api/profil",
+        summary: "Update profil (/api/profil)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updateProfil(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -839,6 +1000,16 @@ class InscriptionController extends Controller
     /**
      * Mise à jour de la photo de profil de l'utilisateur connecté.
      */
+    #[OA\Post(
+        path: "/api/profil/photo",
+        summary: "Update photo profil (/api/profil/photo)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updatePhotoProfil(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -883,6 +1054,16 @@ class InscriptionController extends Controller
     /**
      * Suppression de la photo de profil de l'utilisateur connecté.
      */
+    #[OA\Delete(
+        path: "/api/profil/photo",
+        summary: "Delete photo profil (/api/profil/photo)",
+        tags: ["Authentification & Profil"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function deletePhotoProfil(Request $request): JsonResponse
     {
         $user = $request->user();

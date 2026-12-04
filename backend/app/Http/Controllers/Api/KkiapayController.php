@@ -14,7 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
-class KkiapayController extends Controller
+
+use OpenApi\Attributes as OA;class KkiapayController extends Controller
 {
     protected KkiapayService $kkiapayService;
     protected PlatformSettingsService $settings;
@@ -29,6 +30,16 @@ class KkiapayController extends Controller
      * Retourne la configuration Kkiapay pour le frontend (widget de paiement).
      * Inclut les tarifs dynamiques de la plateforme selon le rôle de l'utilisateur connecté.
      */
+    #[OA\Get(
+        path: "/api/kkiapay/config",
+        summary: "Config (/api/kkiapay/config)",
+        tags: ["Paiements"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function config(Request $request): JsonResponse
     {
         if (! config('payments.enabled', false)) {

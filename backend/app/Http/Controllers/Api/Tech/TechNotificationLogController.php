@@ -8,13 +8,24 @@ use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class TechNotificationLogController extends Controller
+
+use OpenApi\Attributes as OA;class TechNotificationLogController extends Controller
 {
     /**
      * Journal technique des canaux d'envoi.
      * Accessible par Super Admin Tech et Principal.
      * RÈGLE DE SÉCURITÉ : Zéro montant, zéro contenu financier confidentiel.
      */
+    #[OA\Get(
+        path: "/api/tech/notifications/logs",
+        summary: "Index (/api/tech/notifications/logs)",
+        tags: ["Technique & Santé Système"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $query = NotificationAuditLog::query()
@@ -75,6 +86,19 @@ class TechNotificationLogController extends Controller
      * Réinjecte une notification en échec dans la file d'attente (Dead Letter Queue).
      * Sans exposition de contenu monétaire.
      */
+    #[OA\Post(
+        path: "/api/tech/notifications/{id}/relancer",
+        summary: "Relancer (/api/tech/notifications/{id}/relancer)",
+        tags: ["Technique & Santé Système"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function relancer(int $id, MultiChannelNotificationService $notificationService): JsonResponse
     {
         $log = NotificationAuditLog::findOrFail($id);

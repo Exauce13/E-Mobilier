@@ -14,7 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class DemandeClientAdminController extends Controller
+
+use OpenApi\Attributes as OA;class DemandeClientAdminController extends Controller
 {
     public function __construct(
         protected PropertyMatchingService $matchingService
@@ -25,6 +26,26 @@ class DemandeClientAdminController extends Controller
      * Liste paginée des demandes de recherche avec masquage conditionnel, filtrage territorial,
      * recherche multicritères, statistiques réelles et compteur de biens correspondants.
      */
+    #[OA\Get(
+        path: "/api/admin/demandes-clients",
+        summary: "Index (/api/admin/demandes-clients)",
+        tags: ["Admin - Demandes Clients"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/admin/toutes-les-demandes",
+        summary: "Index (/api/admin/toutes-les-demandes)",
+        tags: ["Admin - Demandes Clients"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -186,6 +207,19 @@ class DemandeClientAdminController extends Controller
     /**
      * Fiche détaillée d'une demande client avec protection Anti-IDOR.
      */
+    #[OA\Get(
+        path: "/api/admin/demandes-clients/{id}",
+        summary: "Show (/api/admin/demandes-clients/{id})",
+        tags: ["Admin - Demandes Clients"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -220,6 +254,19 @@ class DemandeClientAdminController extends Controller
     /**
      * Historique d'audit d'une demande issu directement du système de journalisation globale (audit_logs).
      */
+    #[OA\Get(
+        path: "/api/admin/demandes-clients/{id}/historique",
+        summary: "Historique (/api/admin/demandes-clients/{id}/historique)",
+        tags: ["Admin - Demandes Clients"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function historique(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -263,6 +310,16 @@ class DemandeClientAdminController extends Controller
     /**
      * Liste des gestionnaires/agents opérationnels éligibles pour les filtres et réattributions.
      */
+    #[OA\Get(
+        path: "/api/admin/visites-demandes/agents",
+        summary: "Operational agents (/api/admin/visites-demandes/agents)",
+        tags: ["Admin - Demandes Clients"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function operationalAgents(Request $request): JsonResponse
     {
         $user = $request->user();

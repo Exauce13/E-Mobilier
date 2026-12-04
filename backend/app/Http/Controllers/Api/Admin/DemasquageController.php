@@ -12,7 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-class DemasquageController extends Controller
+
+use OpenApi\Attributes as OA;class DemasquageController extends Controller
 {
     public function __construct(
         protected PlatformSettingsService $settings
@@ -22,6 +23,16 @@ class DemasquageController extends Controller
      * Soumet une demande formelle de démasquage temporaire sur un dossier précis.
      * Réservé aux Secrétaires et Responsables de zone.
      */
+    #[OA\Post(
+        path: "/api/admin/demasquages/demander",
+        summary: "Demander (/api/admin/demasquages/demander)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function demander(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -115,6 +126,16 @@ class DemasquageController extends Controller
     /**
      * Liste les demandes de démasquage soumises par l'agent connecté.
      */
+    #[OA\Get(
+        path: "/api/admin/demasquages/mes-demandes",
+        summary: "Mes demandes (/api/admin/demasquages/mes-demandes)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesDemandes(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -147,6 +168,16 @@ class DemasquageController extends Controller
      * File d'attente des demandes de démasquage en attente d'instruction.
      * Réservé aux Super Administrateurs (Principal et Technique).
      */
+    #[OA\Get(
+        path: "/api/admin/demasquages/en-attente",
+        summary: "En attente (/api/admin/demasquages/en-attente)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function enAttente(Request $request): JsonResponse
     {
         $demandes = DemandeDemasquage::with(['user:id,name,prenom,email,statut,zone_id', 'user.zone:id,nom,code'])
@@ -164,6 +195,19 @@ class DemasquageController extends Controller
     /**
      * Approuve formellement une demande de démasquage avec durée de vie (TTL).
      */
+    #[OA\Post(
+        path: "/api/admin/demasquages/{id}/approuver",
+        summary: "Approuver (/api/admin/demasquages/{id}/approuver)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function approuver(Request $request, int $id): JsonResponse
     {
         $approbateur = $request->user();
@@ -211,6 +255,19 @@ class DemasquageController extends Controller
     /**
      * Rejette une demande de démasquage avec motif d'opposition consigné dans l'audit.
      */
+    #[OA\Post(
+        path: "/api/admin/demasquages/{id}/refuser",
+        summary: "Refuser (/api/admin/demasquages/{id}/refuser)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function refuser(Request $request, int $id): JsonResponse
     {
         $refuseur = $request->user();
@@ -251,6 +308,19 @@ class DemasquageController extends Controller
     /**
      * Révoque immédiatement une autorisation en cours avant son terme naturel.
      */
+    #[OA\Post(
+        path: "/api/admin/demasquages/{id}/revoquer",
+        summary: "Revoquer (/api/admin/demasquages/{id}/revoquer)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function revoquer(Request $request, int $id): JsonResponse
     {
         $revoqueur = $request->user();
@@ -290,6 +360,20 @@ class DemasquageController extends Controller
      * est Super Admin ou dispose d'une autorisation TTL active (now < expires_at).
      * Journalise chaque lecture dans l'audit.
      */
+    #[OA\Get(
+        path: "/api/admin/dossiers/{type}/{id}/coordonnees",
+        summary: "Coordonnees (/api/admin/dossiers/{type}/{id}/coordonnees)",
+        tags: ["Admin - Démasquage TTL"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "type", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function coordonnees(Request $request, string $type, int $id): JsonResponse
     {
         $user = $request->user();

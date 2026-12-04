@@ -7,12 +7,23 @@ use App\Models\NotificationAuditLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class FinancialNotificationAuditController extends Controller
+
+use OpenApi\Attributes as OA;class FinancialNotificationAuditController extends Controller
 {
     /**
      * Journal exhaustif des notifications financières expédiées (WhatsApp, SMS, Push).
      * Accessible UNIQUEMENT par M. Justin MAGNIDE (financial_owner).
      */
+    #[OA\Get(
+        path: "/api/finance/notifications/audit",
+        summary: "Index (/api/finance/notifications/audit)",
+        tags: ["Finance - Audit Notifications"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $query = NotificationAuditLog::query()->latest();

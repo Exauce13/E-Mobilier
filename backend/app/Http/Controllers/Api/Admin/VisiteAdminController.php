@@ -16,12 +16,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-class VisiteAdminController extends Controller
+
+use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
 {
     /**
      * Liste paginée des visites avec masquage conditionnel, filtrage territorial,
      * recherche multicritères et statistiques réelles.
      */
+    #[OA\Get(
+        path: "/api/admin/visites",
+        summary: "Index (/api/admin/visites)",
+        tags: ["Admin - Visites"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -185,6 +196,19 @@ class VisiteAdminController extends Controller
     /**
      * Fiche unitaire d'une visite avec protection Anti-IDOR.
      */
+    #[OA\Get(
+        path: "/api/admin/visites/{id}",
+        summary: "Show (/api/admin/visites/{id})",
+        tags: ["Admin - Visites"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -207,6 +231,19 @@ class VisiteAdminController extends Controller
     /**
      * Historique d'audit d'une visite physique issu du système de journalisation globale (audit_logs).
      */
+    #[OA\Get(
+        path: "/api/admin/visites/{id}/historique",
+        summary: "Historique (/api/admin/visites/{id}/historique)",
+        tags: ["Admin - Visites"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function historique(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -250,6 +287,19 @@ class VisiteAdminController extends Controller
     /**
      * Met à jour le statut opérationnel d'une visite avec validation stricte des transitions.
      */
+    #[OA\Patch(
+        path: "/api/admin/visites/{id}/statut",
+        summary: "Update statut (/api/admin/visites/{id}/statut)",
+        tags: ["Admin - Visites"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function updateStatut(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -323,6 +373,19 @@ class VisiteAdminController extends Controller
      * Crée automatiquement la notification interne correspondante de manière atomique.
      * Réservé aux Super Admins et à la Secrétaire.
      */
+    #[OA\Post(
+        path: "/api/admin/visites/{id}/assigner-zone",
+        summary: "Assigner zone (/api/admin/visites/{id}/assigner-zone)",
+        tags: ["Admin - Visites"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function assignerZone(Request $request, int $id): JsonResponse
     {
         $actor = $request->user();

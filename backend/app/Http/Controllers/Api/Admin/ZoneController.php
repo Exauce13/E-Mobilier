@@ -11,12 +11,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
-class ZoneController extends Controller
+
+use OpenApi\Attributes as OA;class ZoneController extends Controller
 {
     /**
      * Liste l'ensemble des zones géographiques.
      * Accessible à tous les administrateurs.
      */
+    #[OA\Get(
+        path: "/api/admin/zones",
+        summary: "Index (/api/admin/zones)",
+        tags: ["Admin - Zones Géographiques"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $query = Zone::query();
@@ -53,6 +64,19 @@ class ZoneController extends Controller
      * Retourne dynamiquement uniquement les Chefs de zone (rôle 'Responsable de zone')
      * effectivement rattachés à la zone géographique sélectionnée.
      */
+    #[OA\Get(
+        path: "/api/admin/zones/{id}/chefs-de-zone",
+        summary: "Chefs de zone (/api/admin/zones/{id}/chefs-de-zone)",
+        tags: ["Admin - Zones Géographiques"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function chefsDeZone(int $id): JsonResponse
     {
         $zone = Zone::findOrFail($id);
@@ -110,6 +134,16 @@ class ZoneController extends Controller
      * Crée une nouvelle zone géographique.
      * Réservé aux Super Administrateurs.
      */
+    #[OA\Post(
+        path: "/api/admin/zones",
+        summary: "Store (/api/admin/zones)",
+        tags: ["Admin - Zones Géographiques"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -141,6 +175,19 @@ class ZoneController extends Controller
      * Met à jour une zone géographique (limites ou activation/désactivation).
      * Réservé aux Super Administrateurs.
      */
+    #[OA\Patch(
+        path: "/api/admin/zones/{id}",
+        summary: "Update (/api/admin/zones/{id})",
+        tags: ["Admin - Zones Géographiques"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function update(Request $request, int $id): JsonResponse
     {
         $zone = Zone::findOrFail($id);

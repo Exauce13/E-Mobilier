@@ -7,7 +7,8 @@ use App\Services\SecurityAuditHardeningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class FinancialSecurityController extends Controller
+
+use OpenApi\Attributes as OA;class FinancialSecurityController extends Controller
 {
     public function __construct(
         protected SecurityAuditHardeningService $securityService
@@ -17,6 +18,16 @@ class FinancialSecurityController extends Controller
      * Parcourt toute la chaîne cryptographique du Grand Livre (HMAC Hash Chaining).
      * Accessible UNIQUEMENT par M. Justin MAGNIDE (financial_owner).
      */
+    #[OA\Post(
+        path: "/api/finance/securite/verifier-integrite",
+        summary: "Verifier integrite (/api/finance/securite/verifier-integrite)",
+        tags: ["Finance - Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function verifierIntegrite(): JsonResponse
     {
         $result = $this->securityService->verifierIntegriteGrandLivre();
@@ -33,6 +44,16 @@ class FinancialSecurityController extends Controller
     /**
      * Active le coupe-circuit d'urgence suspendant immédiatement tous les retraits financiers.
      */
+    #[OA\Post(
+        path: "/api/finance/securite/geler-retraits",
+        summary: "Geler retraits (/api/finance/securite/geler-retraits)",
+        tags: ["Finance - Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function gelerRetraits(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -54,6 +75,16 @@ class FinancialSecurityController extends Controller
     /**
      * Lève le gel d'urgence des retraits.
      */
+    #[OA\Post(
+        path: "/api/finance/securite/degeler-retraits",
+        summary: "Degeler retraits (/api/finance/securite/degeler-retraits)",
+        tags: ["Finance - Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function degelerRetraits(Request $request): JsonResponse
     {
         $res = $this->securityService->degelerRetraits($request->user()->id);
@@ -67,6 +98,16 @@ class FinancialSecurityController extends Controller
     /**
      * Statut de sécurité du Coffre-Fort.
      */
+    #[OA\Get(
+        path: "/api/finance/securite/statut",
+        summary: "Statut (/api/finance/securite/statut)",
+        tags: ["Finance - Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function statut(): JsonResponse
     {
         return response()->json([

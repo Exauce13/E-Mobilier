@@ -8,7 +8,8 @@ use App\Services\SecurityAuditHardeningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class SecurityAlertController extends Controller
+
+use OpenApi\Attributes as OA;class SecurityAlertController extends Controller
 {
     public function __construct(
         protected SecurityAuditHardeningService $securityService
@@ -18,6 +19,16 @@ class SecurityAlertController extends Controller
      * Révocation d'urgence immédiate de toutes les autorisations de démasquage actives.
      * Accessible par Super Admin Principal et Super Admin Tech.
      */
+    #[OA\Post(
+        path: "/api/admin/securite/revoquer-tous-demasquages",
+        summary: "Revoquer tous demasquages (/api/admin/securite/revoquer-tous-demasquages)",
+        tags: ["Admin - Audit & Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function revoquerTousDemasquages(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -39,6 +50,16 @@ class SecurityAlertController extends Controller
      * Justin : Accès intégral.
      * Tech : Accès technique (hors tentatives ciblant le compte de Justin).
      */
+    #[OA\Get(
+        path: "/api/admin/securite/alertes",
+        summary: "Alertes (/api/admin/securite/alertes)",
+        tags: ["Admin - Audit & Sécurité"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function alertes(Request $request): JsonResponse
     {
         $user = $request->user();

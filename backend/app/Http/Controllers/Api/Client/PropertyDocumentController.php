@@ -18,11 +18,23 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class PropertyDocumentController extends Controller
+
+use OpenApi\Attributes as OA;class PropertyDocumentController extends Controller
 {
     /**
      * Liste les documents administratifs d'une propriété (avec contrôle d'accès).
      */
+    #[OA\Get(
+        path: "/api/proprietes/{propertyId}/documents",
+        summary: "Index (/api/proprietes/{propertyId}/documents)",
+        tags: ["Documents Fonciers"],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function index(Request $request, int|string $propertyId): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -56,6 +68,18 @@ class PropertyDocumentController extends Controller
      * Consultation ou téléchargement sécurisé d'un document administratif.
      * Les fichiers sensibles ne sont pas exposés publiquement : contrôle d'accès serveur obligatoire.
      */
+    #[OA\Get(
+        path: "/api/proprietes/{propertyId}/documents/{documentId}/download",
+        summary: "Download (/api/proprietes/{propertyId}/documents/{documentId}/download)",
+        tags: ["Documents Fonciers"],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "documentId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function download(Request $request, int|string $propertyId, int|string $documentId): StreamedResponse|JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -96,6 +120,18 @@ class PropertyDocumentController extends Controller
      * le téléchargement sécurisé depuis les applications mobiles natives (iOS/Android)
      * sans jamais exposer de token d'authentification dans l'URL.
      */
+    #[OA\Post(
+        path: "/api/proprietes/{propertyId}/documents/{documentId}/signed-url",
+        summary: "Signed url (/api/proprietes/{propertyId}/documents/{documentId}/signed-url)",
+        tags: ["Documents Fonciers"],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "documentId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function signedUrl(Request $request, int|string $propertyId, int|string $documentId): JsonResponse
     {
         $user = $request->user('sanctum') ?? $request->user();
@@ -153,6 +189,18 @@ class PropertyDocumentController extends Controller
     /**
      * Téléchargement sécurisé par signature HMAC temporaire Laravel (middleware `signed`).
      */
+    #[OA\Get(
+        path: "/api/proprietes/{propertyId}/documents/{documentId}/signed-download",
+        summary: "Signed download (/api/proprietes/{propertyId}/documents/{documentId}/signed-download)",
+        tags: ["Documents Fonciers"],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "documentId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function signedDownload(Request $request, int|string $propertyId, int|string $documentId): StreamedResponse|JsonResponse
     {
         if (! $request->hasValidSignature()) {
@@ -222,6 +270,19 @@ class PropertyDocumentController extends Controller
     /**
      * Ajoute un ou plusieurs documents administratifs après publication d'un bien.
      */
+    #[OA\Post(
+        path: "/api/proprietes/{propertyId}/documents",
+        summary: "Store (/api/proprietes/{propertyId}/documents)",
+        tags: ["Documents Fonciers"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function store(Request $request, int|string $propertyId): JsonResponse
     {
         $user = $request->user();
@@ -348,6 +409,20 @@ class PropertyDocumentController extends Controller
     /**
      * Remplace un document administratif existant (fichier et/ou type) avec nettoyage sécurisé de l'ancien fichier.
      */
+    #[OA\Put(
+        path: "/api/proprietes/{propertyId}/documents/{documentId}",
+        summary: "Replace (/api/proprietes/{propertyId}/documents/{documentId})",
+        tags: ["Documents Fonciers"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "documentId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function replace(Request $request, int|string $propertyId, int|string $documentId): JsonResponse
     {
         $user = $request->user();
@@ -436,6 +511,20 @@ class PropertyDocumentController extends Controller
     /**
      * Supprime un document administratif existant et son fichier physique si non partagé.
      */
+    #[OA\Delete(
+        path: "/api/proprietes/{propertyId}/documents/{documentId}",
+        summary: "Destroy (/api/proprietes/{propertyId}/documents/{documentId})",
+        tags: ["Documents Fonciers"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "propertyId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+            new OA\Parameter(name: "documentId", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function destroy(Request $request, int|string $propertyId, int|string $documentId): JsonResponse
     {
         $user = $request->user();

@@ -20,7 +20,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-class VisitController extends Controller
+
+use OpenApi\Attributes as OA;class VisitController extends Controller
 {
     public function __construct(
         protected KkiapayService $kkiapayService,
@@ -36,6 +37,26 @@ class VisitController extends Controller
      * 2. Si le bien appartient à un agent immobilier : target_agent_id = agent.
      * 3. Notifications push envoyées à l'Admin (détails complets) et à l'Agent (nom et prénom uniquement).
      */
+    #[OA\Post(
+        path: "/api/demande-visite",
+        summary: "Demande visite (/api/demande-visite)",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Post(
+        path: "/api/visites",
+        summary: "Demande visite (/api/visites)",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function demandeVisite(VisiteRequest $request): JsonResponse
     {
         $user = $request->user();
@@ -278,6 +299,26 @@ class VisitController extends Controller
      * - Agent mobilier : Voit juste qu'il a une demande, avec UNIQUEMENT le nom et prénom du demandeur (téléphone et email masqués).
      * - Client : Voit UNIQUEMENT ses propres demandes de visite (s'il est propriétaire d'un bien visité, il n'en sait RIEN).
      */
+    #[OA\Get(
+        path: "/api/mes-visites",
+        summary: "Mes visites (/api/mes-visites)",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
+    #[OA\Get(
+        path: "/api/visites",
+        summary: "Mes visites (/api/visites)",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function mesVisites(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -339,6 +380,19 @@ class VisitController extends Controller
     /**
      * Affiche les détails d'une visite spécifique avec respect des droits de monopole.
      */
+    #[OA\Get(
+        path: "/api/visites/{id}",
+        summary: "Show (/api/visites/{id})",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function show(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();
@@ -386,6 +440,19 @@ class VisitController extends Controller
     /**
      * Permet au client demandeur ou à l'admin d'annuler une demande de visite en attente.
      */
+    #[OA\Post(
+        path: "/api/visites/{id}/annuler",
+        summary: "Annuler visite (/api/visites/{id}/annuler)",
+        tags: ["Visites Client"],
+        security: [["sanctum" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "string")),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function annulerVisite(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();

@@ -11,7 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PlatformSettingController extends Controller
+
+use OpenApi\Attributes as OA;class PlatformSettingController extends Controller
 {
     public function __construct(
         protected PlatformSettingsService $settings
@@ -22,6 +23,14 @@ class PlatformSettingController extends Controller
      * Endpoint public : retourne les tarifs officiels et coordonnées de contact
      * dynamiques depuis la base de données.
      */
+    #[OA\Get(
+        path: "/api/public/config",
+        summary: "Public config (/api/public/config)",
+        tags: ["Admin - Paramètres Plateforme"],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+        ]
+    )]
     public function publicConfig(): JsonResponse
     {
         return response()->json([
@@ -35,6 +44,16 @@ class PlatformSettingController extends Controller
      * Les paramètres du groupe `finance` (RIB, MoMo, seuil retrait) sont strictement
      * réservés au propriétaire financier (M. Justin MAGNIDE).
      */
+    #[OA\Get(
+        path: "/api/admin/settings",
+        summary: "Index (/api/admin/settings)",
+        tags: ["Admin - Paramètres Plateforme"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -86,6 +105,16 @@ class PlatformSettingController extends Controller
      * Toute modification de paramètre financier ou tarifaire est strictement bloquée
      * pour tout utilisateur autre que M. Justin MAGNIDE (`isFinancialOwner()`).
      */
+    #[OA\Patch(
+        path: "/api/admin/settings",
+        summary: "Update (/api/admin/settings)",
+        tags: ["Admin - Paramètres Plateforme"],
+        security: [["sanctum" => []]],
+        responses: [
+            new OA\Response(response: 200, description: "Succès"),
+            new OA\Response(response: 401, description: "Non authentifié"),
+        ]
+    )]
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
