@@ -153,6 +153,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/proprietes', [PosteController::class, 'posteProprietes']);
         Route::post('/poste-proprietes', [PosteController::class, 'posteProprietes']);
         Route::match(['put', 'patch', 'post'], '/proprietes/{id}', [PosteController::class, 'update']);
+        Route::post('/proprietes/{id}/resoumettre', [PosteController::class, 'resoumettre'])
+            ->whereNumber('id');
+        Route::get('/proprietes/{id}/moderation-historique', [PosteController::class, 'moderationHistorique'])
+            ->whereNumber('id');
         Route::delete('/proprietes/{id}', [PosteController::class, 'destroy']);
 
         // Gestion documentaire sécurisée post-publication (ajout, remplacement, suppression)

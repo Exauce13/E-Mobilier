@@ -111,6 +111,19 @@ export interface PropertyUserVisitSummary {
   created_at?: string;
 }
 
+export interface PropertyModerationHistoryItem {
+  id: number;
+  action: 'rejected' | 'approved' | 'resubmitted' | string;
+  actor_id?: number | null;
+  actor_name?: string | null;
+  actor_role?: string | null;
+  previous_status?: string | null;
+  new_status: string;
+  motif?: string | null;
+  created_at?: string | null;
+  actor?: { id: number; name?: string; prenom?: string } | null;
+}
+
 export interface BackendProperty {
   id: number;
   user_id: number;
@@ -137,6 +150,10 @@ export interface BackendProperty {
   status: PropertyStatusBackend | string;
   published_at?: string | null;
   motif_rejet?: string | null;
+  rejected_at?: string | null;
+  rejected_by?: number | { id: number; name?: string; prenom?: string } | null;
+  resubmitted_at?: string | null;
+  moderation_histories?: PropertyModerationHistoryItem[];
   is_unlocked?: boolean;
   payments_enabled?: boolean;
   unlock_fee?: number;

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -62,6 +63,14 @@ export default function NotificationsScreen() {
   useEffect(() => {
     void load(1, true).finally(() => setLoading(false));
   }, [load]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = setInterval(() => {
+      void load(1, true);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, load]);
 
   const handleMarkRead = async (id: number) => {
     const res = await notificationsApi.markRead(id);
@@ -189,37 +198,73 @@ export default function NotificationsScreen() {
                   </View>
                 </View>
               </View>
+              <NotificationSoundSettings />
             </View>
           }
           renderItem={({ item }) => {
             const actionUrl = typeof item.data?.action_url === 'string' ? item.data.action_url : null;
+            const isRejection = item.type === 'publication_rejetee';
             const actionLabel =
               typeof item.data?.action_label === 'string'
                 ? item.data.action_label
+                : isRejection
+                ? 'Voir le motif'
                 : 'Consulter la demande';
             return (
               <Pressable
-                onPress={() => !item.lu && handleMarkRead(item.id)}
+                onPress={() => {
+                  if (actionUrl) {
+                    void handleOpenNotificationAction(item);
+                  } else if (!item.lu) {
+                    void handleMarkRead(item.id);
+                  }
+                }}
                 style={[
                   styles.card,
                   {
-                    backgroundColor: item.lu ? theme.cardBackground : theme.primaryLight,
-                    borderColor: item.lu ? theme.cardBorder : theme.primary,
+                    backgroundColor: isRejection
+                      ? item.lu
+                        ? '#FFF5F5'
+                        : '#FEF2F2'
+                      : item.lu
+                      ? theme.cardBackground
+                      : theme.primaryLight,
+                    borderColor: isRejection
+                      ? item.lu
+                        ? '#FECACA'
+                        : '#DC2626'
+                      : item.lu
+                      ? theme.cardBorder
+                      : theme.primary,
                   },
                 ]}>
                 <View style={styles.cardTop}>
-                  <Text style={[styles.title, { color: theme.text }]}>{item.titre}</Text>
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text style={[styles.title, { color: isRejection ? '#991B1B' : theme.text }]}>
+                      {item.titre}
+                    </Text>
+                    {isRejection && (
+                      <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                        <Text style={{ color: '#B91C1C', fontSize: 10, fontWeight: '800' }}>REJETÉE</Text>
+                      </View>
+                    )}
+                  </View>
                   {!item.lu && <View style={styles.unreadDot} />}
                 </View>
-                <Text style={[styles.msg, { color: theme.textSecondary }]}>{item.message}</Text>
+                <Text style={[styles.msg, { color: isRejection ? '#7F1D1D' : theme.textSecondary }]}>
+                  {item.message}
+                </Text>
                 <View style={styles.cardFooter}>
                   <Text style={[styles.date, { color: theme.textSecondary }]}>
-                    {new Date(item.created_at).toLocaleString('fr-FR')} • {item.type}
+                    {new Date(item.created_at).toLocaleString('fr-FR')}
                   </Text>
                   {actionUrl ? (
                     <Pressable
                       onPress={() => void handleOpenNotificationAction(item)}
-                      style={[styles.actionBtn, { backgroundColor: theme.primary }]}>
+                      style={[
+                        styles.actionBtn,
+                        { backgroundColor: isRejection ? '#DC2626' : theme.primary },
+                      ]}>
                       <Text style={styles.actionBtnText}>{actionLabel}</Text>
                     </Pressable>
                   ) : null}

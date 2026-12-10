@@ -239,6 +239,8 @@ use OpenApi\Attributes as OA;class SuperAdminSupervisionController extends Contr
                     'description' => $propriete->description,
                     'status' => $propriete->status,
                     'motif_rejet' => $propriete->motif_rejet,
+                    'rejected_at' => $propriete->rejected_at?->toIso8601String(),
+                    'resubmitted_at' => $propriete->resubmitted_at?->toIso8601String(),
                     'author_role' => $propriete->author_role ?: $author?->primaryRoleName(),
                     'zone' => $propriete->zone ? [
                         'id' => $propriete->zone->id,
@@ -254,6 +256,17 @@ use OpenApi\Attributes as OA;class SuperAdminSupervisionController extends Contr
                 ],
                 'author' => $author ? $this->formatFullUserProfile($author) : null,
                 'history' => $history,
+                'moderation_histories' => $propriete->moderationHistories()->with('actor:id,name,prenom')->get()->map(fn ($h) => [
+                    'id' => $h->id,
+                    'action' => $h->action,
+                    'actor_id' => $h->actor_id,
+                    'actor_name' => $h->actor?->full_name,
+                    'actor_role' => $h->actor_role,
+                    'previous_status' => $h->previous_status,
+                    'new_status' => $h->new_status,
+                    'motif' => $h->motif,
+                    'created_at' => $h->created_at?->toIso8601String(),
+                ])->values(),
             ],
         ]);
     }

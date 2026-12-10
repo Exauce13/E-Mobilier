@@ -1237,6 +1237,17 @@ export function SuperAdminPostsSection({
                     Prix : <Text style={{ color: SA_COLORS.green, fontWeight: '800' }}>{formatFcfa(p.prix)}</Text>
                     {p.surface ? ` • ${p.surface} m²` : ''}
                   </Text>
+                  {p.motif_rejet ? (
+                    <Text style={{ color: '#B91C1C', fontSize: 12, fontWeight: '600', marginTop: 4 }}>
+                      Motif du rejet : {p.motif_rejet}
+                      {p.rejected_at ? ` (${new Date(p.rejected_at).toLocaleDateString('fr-FR')})` : ''}
+                    </Text>
+                  ) : null}
+                  {p.resubmitted_at && p.status === 'pending' ? (
+                    <Text style={{ color: '#B45309', fontSize: 11, fontWeight: '700', marginTop: 2 }}>
+                      Soumise à nouveau le {new Date(p.resubmitted_at).toLocaleDateString('fr-FR')}
+                    </Text>
+                  ) : null}
                 </View>
 
                 <View

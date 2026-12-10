@@ -123,6 +123,77 @@ class SuperAdminSupervisionNotificationService
     }
 
     /**
+     * Notification de supervision : Une publication rejetée a été corrigée et soumise à nouveau.
+     */
+    public function notifyResubmittedPublication(Proprietes $propriete): int
+    {
+        try {
+            $propriete->loadMissing(['user.roles', 'zone']);
+            $superAdmins = $this->resolveSuperAdmins();
+            if ($superAdmins->isEmpty()) {
+                return 0;
+            }
+
+            $reference = 'PUB-' . str_pad((string) $propriete->id, 5, '0', STR_PAD_LEFT);
+            $stamp = $propriete->resubmitted_at?->timestamp ?? time();
+            $eventKey = "pub_resub:{$propriete->id}:{$stamp}";
+
+            $author = $propriete->user;
+            $authorName = $author?->full_name ?: ($author?->email ?? "Utilisateur #{$propriete->user_id}");
+            $authorRole = $propriete->author_role ?: ($author?->primaryRoleName() ?? 'Client');
+
+            $typeLabel = match ($propriete->type) {
+                'parcelle' => 'parcelle',
+                'chambre' => 'chambre',
+                default => 'maison',
+            };
+            $txLabel = $propriete->transaction_type === 'vente' ? 'à vendre' : 'à louer';
+
+            $locParts = array_values(array_filter([$propriete->commune, $propriete->quartier]));
+            $localisation = ! empty($locParts) ? implode(', ', $locParts) : 'Non précisée';
+
+            $message = "L'auteur ({$authorRole}) a corrigé et soumis à nouveau une publication précédemment rejetée ({$typeLabel} {$txLabel}).\n"
+                . "- Auteur : {$authorName}\n"
+                . "- Localisation : {$localisation}\n"
+                . "- Référence : {$reference}";
+
+            $payload = [
+                'event_key' => $eventKey,
+                'category' => 'publications',
+                'notification_scope' => 'supervision',
+                'entity_type' => 'publication',
+                'entity_id' => $propriete->id,
+                'reference' => $reference,
+                'author_id' => $propriete->user_id,
+                'author_name' => $authorName,
+                'author_role' => $authorRole,
+                'property_type' => $propriete->type,
+                'transaction_type' => $propriete->transaction_type,
+                'localisation' => $localisation,
+                'status' => $propriete->status,
+                'is_resubmission' => true,
+                'action_label' => 'Examiner la nouvelle soumission',
+                'action_url' => "/super-admin/dashboard?section=moderation&inspectType=publication&inspectId={$propriete->id}",
+            ];
+
+            return $this->dispatchToSuperAdmins(
+                $superAdmins,
+                self::TYPE_PUBLICATION,
+                $eventKey,
+                'Publication corrigée et soumise à nouveau',
+                $message,
+                $payload
+            );
+        } catch (\Throwable $e) {
+            Log::error('[SUPERVISION_NOTIF_RESUBMIT_ERROR] ' . $e->getMessage(), [
+                'property_id' => $propriete->id,
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
      * Notification de supervision : Nouvelle demande de visite physique.
      */
     public function notifyNewVisitRequest(Visite_client $visite): int

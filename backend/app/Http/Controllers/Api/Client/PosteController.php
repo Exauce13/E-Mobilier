@@ -8,6 +8,7 @@ use App\Http\Requests\PosteRequest;
 use App\Http\Requests\UpdatePosteRequest;
 use App\Models\Paiement;
 use App\Models\Paiement_vue;
+use App\Models\PropertyModerationHistory;
 use App\Models\Proprietes;
 use App\Models\Proprietes_document;
 use App\Models\Proprietes_media;
@@ -17,6 +18,7 @@ use App\Models\Zone;
 use App\Services\AuditService;
 use App\Services\KkiapayService;
 use App\Services\PlatformSettingsService;
+use App\Services\SuperAdminSupervisionNotificationService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,7 +64,7 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
         }
 
         $query = Proprietes::where('user_id', $user->id)
-            ->with(['media', 'documents', 'paiements'])
+            ->with(['media', 'documents', 'paiements', 'rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom'])
             ->latest();
 
         // Filtre optionnel par statut (pending, published, sold_rented, etc.)
@@ -276,6 +278,10 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
                 'success' => false,
                 'message' => "Vous n'avez pas l'autorisation d'accéder à cette annonce.",
             ], 403);
+        }
+
+        if ($user && ((int) $propriete->user_id === (int) $user->id || $user->isAnyAdmin())) {
+            $propriete->load(['rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom']);
         }
 
         return response()->json([
@@ -518,6 +524,16 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
             : null;
 
         $data = $propriete->toArray();
+        if (! $isOwner && ! $isAdmin) {
+            unset(
+                $data['motif_rejet'],
+                $data['rejected_at'],
+                $data['rejected_by'],
+                $data['resubmitted_at'],
+                $data['moderation_histories'],
+                $data['rejected_by_user']
+            );
+        }
         $data['is_unlocked'] = $isUnlocked;
         $data['payments_enabled'] = $paymentsEnabled;
         $data['unlock_fee'] = $unlockFee;
@@ -1003,8 +1019,29 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
                 $dataToUpdate['is_negotiable'] = filter_var($request->input('is_negotiable'), FILTER_VALIDATE_BOOLEAN);
             }
 
+            $wasRejected = $propriete->status === 'rejected';
+            $shouldResubmit = $wasRejected && ! isset($dataToUpdate['status']);
+
+            if ($shouldResubmit) {
+                $dataToUpdate['status'] = 'pending';
+                $dataToUpdate['motif_rejet'] = null;
+                $dataToUpdate['resubmitted_at'] = now();
+            }
+
             if (! empty($dataToUpdate)) {
                 $propriete->update($dataToUpdate);
+            }
+
+            if ($shouldResubmit) {
+                PropertyModerationHistory::create([
+                    'propriete_id' => $propriete->id,
+                    'actor_id' => $user->id,
+                    'actor_role' => $user->primaryRoleName(),
+                    'action' => 'resubmitted',
+                    'previous_status' => 'rejected',
+                    'new_status' => 'pending',
+                    'motif' => null,
+                ]);
             }
 
             // 1. Suppression facultative d'anciens médias
@@ -1045,11 +1082,19 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
 
             DB::commit();
 
-            $propriete->load(['media', 'documents', 'paiements']);
+            if ($shouldResubmit) {
+                DB::afterCommit(function () use ($propriete) {
+                    app(SuperAdminSupervisionNotificationService::class)->notifyResubmittedPublication($propriete);
+                });
+            }
+
+            $propriete->load(['media', 'documents', 'paiements', 'rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom']);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Propriété modifiée avec succès.',
+                'message' => $shouldResubmit
+                    ? 'Votre publication corrigée a été soumise à nouveau pour validation.'
+                    : 'Propriété modifiée avec succès.',
                 'data' => $propriete,
             ], 200);
         } catch (Exception $e) {
@@ -1270,5 +1315,126 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
         if (Storage::disk('public')->exists($cleanPath)) {
             Storage::disk('public')->delete($cleanPath);
         }
+    }
+
+    /**
+     * Soumet à nouveau une publication rejetée pour validation par le Super Admin.
+     */
+    public function resoumettre(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Utilisateur non authentifié.'], 401);
+        }
+
+        $propriete = Proprietes::find($id);
+        if (! $propriete) {
+            return response()->json(['success' => false, 'message' => 'Propriété introuvable.'], 404);
+        }
+
+        if (! Gate::forUser($user)->allows('update', $propriete)) {
+            return response()->json(['success' => false, 'message' => "Vous n'êtes pas autorisé à modifier cette annonce."], 403);
+        }
+
+        if ($propriete->status !== 'rejected') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Seule une publication rejetée peut être soumise à nouveau.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($propriete, $user) {
+            $propriete->update([
+                'status' => 'pending',
+                'motif_rejet' => null,
+                'resubmitted_at' => now(),
+            ]);
+
+            PropertyModerationHistory::create([
+                'propriete_id' => $propriete->id,
+                'actor_id' => $user->id,
+                'actor_role' => $user->primaryRoleName(),
+                'action' => 'resubmitted',
+                'previous_status' => 'rejected',
+                'new_status' => 'pending',
+                'motif' => null,
+            ]);
+        });
+
+        DB::afterCommit(function () use ($propriete) {
+            app(SuperAdminSupervisionNotificationService::class)->notifyResubmittedPublication($propriete);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Votre publication a été soumise à nouveau pour validation.',
+            'data' => $propriete->fresh(['media', 'documents', 'moderationHistories.actor:id,name,prenom']),
+        ]);
+    }
+
+    /**
+     * Consulte le motif de rejet et l'historique de modération d'une publication.
+     * Strictement réservé à l'auteur ou aux administrateurs autorisés.
+     */
+    public function moderationHistorique(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Utilisateur non authentifié.'], 401);
+        }
+
+        $propriete = Proprietes::with(['media', 'rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom'])->find($id);
+        if (! $propriete) {
+            return response()->json(['success' => false, 'message' => 'Propriété introuvable.'], 404);
+        }
+
+        $isOwner = (int) $propriete->user_id === (int) $user->id;
+        $isModerator = $user->isSuperAdminPrincipal()
+            || $user->isSuperAdminTechnique()
+            || $user->isSecretaire()
+            || $user->isAnyAdmin();
+
+        if (! $isOwner && ! $isModerator) {
+            return response()->json([
+                'success' => false,
+                'message' => "Accès refusé : vous n'êtes pas autorisé à consulter les décisions de modération de cette publication.",
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'propriete' => [
+                    'id' => $propriete->id,
+                    'type' => $propriete->type,
+                    'transaction_type' => $propriete->transaction_type,
+                    'commune' => $propriete->commune,
+                    'quartier' => $propriete->quartier,
+                    'prix' => $propriete->prix,
+                    'status' => $propriete->status,
+                    'motif_rejet' => $propriete->motif_rejet,
+                    'rejected_at' => $propriete->rejected_at?->toIso8601String(),
+                    'rejected_by' => $propriete->rejectedBy ? [
+                        'id' => $propriete->rejectedBy->id,
+                        'nom_complet' => $propriete->rejectedBy->full_name,
+                    ] : null,
+                    'resubmitted_at' => $propriete->resubmitted_at?->toIso8601String(),
+                    'cover_media' => $propriete->media->first(),
+                ],
+                'histories' => $propriete->moderationHistories->map(fn ($h) => [
+                    'id' => $h->id,
+                    'action' => $h->action,
+                    'actor_id' => $h->actor_id,
+                    'actor_name' => $h->actor?->full_name,
+                    'actor_role' => $h->actor_role,
+                    'previous_status' => $h->previous_status,
+                    'new_status' => $h->new_status,
+                    'motif' => $h->motif,
+                    'created_at' => $h->created_at?->toIso8601String(),
+                ])->values(),
+            ],
+        ]);
     }
 }

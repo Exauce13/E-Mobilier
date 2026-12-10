@@ -728,6 +728,34 @@ export const proprietesApi = {
     return apiRequest(`/proprietes/${id}`, { method: 'DELETE' });
   },
 
+  resubmit: async (id: number | string): Promise<ApiResponse<BackendProperty>> => {
+    return apiRequest(`/proprietes/${id}/resoumettre`, { method: 'POST' });
+  },
+
+  getModerationHistory: async (
+    id: number | string
+  ): Promise<
+    ApiResponse<{
+      propriete: {
+        id: number;
+        type: string;
+        transaction_type: string;
+        commune: string;
+        quartier?: string | null;
+        prix: number | string;
+        status: string;
+        motif_rejet?: string | null;
+        rejected_at?: string | null;
+        rejected_by?: { id: number; nom_complet: string } | null;
+        resubmitted_at?: string | null;
+        cover_media?: import('@/types/api').PropertyMediaItem | null;
+      };
+      histories: import('@/types/api').PropertyModerationHistoryItem[];
+    }>
+  > => {
+    return apiRequest(`/proprietes/${id}/moderation-historique`, { method: 'GET' });
+  },
+
   unlockDetails: async (
     id: number | string,
     transactionId: string,

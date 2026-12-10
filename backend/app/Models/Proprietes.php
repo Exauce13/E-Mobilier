@@ -48,6 +48,9 @@ class Proprietes extends Model
         'status',
         'published_at',
         'motif_rejet',
+        'rejected_at',
+        'rejected_by',
+        'resubmitted_at',
     ];
 
     /**
@@ -65,6 +68,8 @@ class Proprietes extends Model
             'prix' => 'decimal:2',
             'is_negotiable' => 'boolean',
             'published_at' => 'datetime',
+            'rejected_at' => 'datetime',
+            'resubmitted_at' => 'datetime',
         ];
     }
 
@@ -122,6 +127,22 @@ class Proprietes extends Model
     public function paiementVues(): HasMany
     {
         return $this->hasMany(Paiement_vue::class, 'property_id');
+    }
+
+    /**
+     * Modérateur ayant rejeté la propriété en dernier lieu.
+     */
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
+
+    /**
+     * Historique complet des décisions de modération et soumissions.
+     */
+    public function moderationHistories(): HasMany
+    {
+        return $this->hasMany(PropertyModerationHistory::class, 'propriete_id')->latest('id');
     }
 
     /**

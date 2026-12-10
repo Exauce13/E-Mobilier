@@ -41,6 +41,7 @@ import {
   notificationsApi,
   propertyDocumentsApi,
 } from '@/services/api';
+import { NotificationSoundService } from '@/services/notification-sound-service';
 import type {
   NotificationInterneItem,
   SuperAdminSidebarBadges,
@@ -177,6 +178,7 @@ export function SuperAdminNotificationBell({
             if (newest) {
               setHasNewPulse(true);
               setLiveToast(newest);
+              void NotificationSoundService.notifyNewNotification(newest.id);
               if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
               toastTimerRef.current = setTimeout(() => setLiveToast(null), 7000);
             }

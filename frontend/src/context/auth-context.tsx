@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import {
@@ -8,6 +8,7 @@ import {
   notificationsApi,
   tokenStorage,
 } from '@/services/api';
+import { NotificationSoundService } from '@/services/notification-sound-service';
 
 export type UserRole = 'client_proprietaire' | 'agent_immobilier';
 
@@ -152,15 +153,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
+  const hasInitializedUnreadRef = useRef(false);
+  const lastKnownUnreadCountRef = useRef(0);
+  const lastKnownLatestNotifIdRef = useRef(0);
+
+  useEffect(() => {
+    hasInitializedUnreadRef.current = false;
+    lastKnownUnreadCountRef.current = 0;
+    lastKnownLatestNotifIdRef.current = 0;
+    void NotificationSoundService.setCurrentUser(user?.id ?? null);
+  }, [user?.id]);
+
   const refreshUnreadCount = useCallback(async () => {
     const token = await tokenStorage.get();
     if (!token) {
+      hasInitializedUnreadRef.current = false;
+      lastKnownUnreadCountRef.current = 0;
+      lastKnownLatestNotifIdRef.current = 0;
       setUnreadNotificationsCount(0);
       return;
     }
     const res = await notificationsApi.list(1, 1);
     if (res.success && res.statistiques) {
-      setUnreadNotificationsCount(Number(res.statistiques.non_lues ?? 0));
+      const newUnread = Number(res.statistiques.non_lues ?? 0);
+      const latestItem = Array.isArray(res.data) && res.data.length > 0 ? res.data[0] : null;
+      const latestId = latestItem?.id ? Number(latestItem.id) : 0;
+
+      if (hasInitializedUnreadRef.current) {
+        const hasNewById =
+          latestId > lastKnownLatestNotifIdRef.current && Boolean(latestItem && !latestItem.lu);
+        const hasNewByCount = latestId === 0 && newUnread > lastKnownUnreadCountRef.current;
+
+        if (hasNewById || hasNewByCount) {
+          void NotificationSoundService.notifyNewNotification(latestId || undefined);
+        }
+      }
+
+      lastKnownUnreadCountRef.current = newUnread;
+      if (latestId > 0) {
+        lastKnownLatestNotifIdRef.current = Math.max(lastKnownLatestNotifIdRef.current, latestId);
+      }
+      hasInitializedUnreadRef.current = true;
+      setUnreadNotificationsCount(newUnread);
     }
   }, []);
 

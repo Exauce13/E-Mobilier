@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\NotificationInterne;
+use App\Models\PropertyModerationHistory;
 use App\Models\Proprietes;
 use App\Services\AuditService;
 use App\Services\Notifications\MultiChannelNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 
 use OpenApi\Attributes as OA;class CatalogModerationController extends Controller
@@ -36,6 +39,8 @@ use OpenApi\Attributes as OA;class CatalogModerationController extends Controlle
             'zone:id,nom',
             'documents',
             'media',
+            'rejectedBy:id,name,prenom',
+            'moderationHistories.actor:id,name,prenom',
         ])->latest();
 
         if ($user->isResponsableZone() && ! $user->isSuperAdminPrincipal() && ! $user->isSuperAdminTechnique()) {
@@ -176,37 +181,77 @@ use OpenApi\Attributes as OA;class CatalogModerationController extends Controlle
             return response()->json(['success' => false, 'message' => 'Action non autorisée.'], 403);
         }
 
-        $propriete = Proprietes::findOrFail($id);
-        $propriete->update([
-            'status' => 'published',
-            'published_at' => $propriete->published_at ?? now(),
-            'motif_rejet' => null,
-        ]);
+        $propriete = Proprietes::with('user')->findOrFail($id);
+        $previousStatus = $propriete->status;
+        $publicationTitle = $this->formatPublicationTitle($propriete);
 
-        AuditService::log('moderation_propriete_validee', $propriete, [
-            'moderateur_id' => $user->id,
-            'statut_precedent' => 'pending',
-            'nouveau_statut' => 'published',
-        ]);
+        DB::transaction(function () use ($propriete, $user, $previousStatus) {
+            $propriete->update([
+                'status' => 'published',
+                'published_at' => $propriete->published_at ?? now(),
+                'motif_rejet' => null,
+            ]);
 
-        // Notification du créateur du bien
-        if ($propriete->user) {
-            $notificationService->dispatchWithFallback(
-                canal: 'push',
-                filePriorite: 'notifications-paiement',
-                destinataireType: 'agent',
-                destinataireIdentifiant: $propriete->user->telephone ?? $propriete->user->email,
-                sujet: 'Annonce validée et publiée',
-                contenuPublic: "Votre bien #{$propriete->id} ({$propriete->type} à {$propriete->commune}) a été validé et est désormais visible en ligne.",
-                userId: $propriete->user_id,
-                referenceEvenement: "PROP-{$propriete->id}"
-            );
-        }
+            PropertyModerationHistory::create([
+                'propriete_id' => $propriete->id,
+                'actor_id' => $user->id,
+                'actor_role' => $user->primaryRoleName(),
+                'action' => 'approved',
+                'previous_status' => $previousStatus,
+                'new_status' => 'published',
+                'motif' => null,
+            ]);
+
+            AuditService::log('moderation_propriete_validee', $propriete, [
+                'moderateur_id' => $user->id,
+                'statut_precedent' => $previousStatus,
+                'nouveau_statut' => 'published',
+            ]);
+        });
+
+        DB::afterCommit(function () use ($propriete, $publicationTitle, $notificationService) {
+            if (! $propriete->user_id) {
+                return;
+            }
+
+            NotificationInterne::create([
+                'user_id' => $propriete->user_id,
+                'type' => 'publication_validee',
+                'titre' => 'Publication validée',
+                'message' => "Votre publication \"{$publicationTitle}\" a été approuvée par notre équipe de modération et est désormais visible en ligne.",
+                'data' => [
+                    'property_id' => $propriete->id,
+                    'propriete_id' => $propriete->id,
+                    'property_title' => $publicationTitle,
+                    'status' => 'published',
+                    'action_label' => 'Voir la publication',
+                    'action_url' => "/property/{$propriete->id}",
+                ],
+                'lu' => false,
+            ]);
+
+            if ($propriete->user) {
+                try {
+                    $notificationService->dispatchWithFallback(
+                        canal: 'push',
+                        filePriorite: 'notifications-paiement',
+                        destinataireType: 'agent',
+                        destinataireIdentifiant: $propriete->user->telephone ?? $propriete->user->email,
+                        sujet: 'Annonce validée et publiée',
+                        contenuPublic: "Votre bien #{$propriete->id} ({$propriete->type} à {$propriete->commune}) a été validé et est désormais visible en ligne.",
+                        userId: $propriete->user_id,
+                        referenceEvenement: "PROP-{$propriete->id}"
+                    );
+                } catch (\Throwable $e) {
+                    // Ne jamais bloquer la validation si le canal externe est indisponible
+                }
+            }
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'L\'annonce a été validée et est désormais visible dans le catalogue public.',
-            'propriete' => $propriete,
+            'propriete' => $propriete->fresh(['rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom']),
         ]);
     }
 
@@ -234,38 +279,90 @@ use OpenApi\Attributes as OA;class CatalogModerationController extends Controlle
             return response()->json(['success' => false, 'message' => 'Action non autorisée.'], 403);
         }
 
+        $sanitizedMotif = trim(strip_tags((string) $request->input('motif', '')));
+        $request->merge(['motif' => $sanitizedMotif]);
+
         $validated = $request->validate([
             'motif' => ['required', 'string', 'min:5', 'max:500'],
         ]);
 
-        $propriete = Proprietes::findOrFail($id);
-        $propriete->update([
-            'status' => 'rejected',
-            'motif_rejet' => $validated['motif'],
-        ]);
+        $propriete = Proprietes::with('user')->findOrFail($id);
+        $previousStatus = $propriete->status;
+        $motif = $validated['motif'];
+        $rejectedAt = now();
+        $publicationTitle = $this->formatPublicationTitle($propriete);
 
-        AuditService::log('moderation_propriete_rejetee', $propriete, [
-            'moderateur_id' => $user->id,
-            'motif' => $validated['motif'],
-        ]);
+        DB::transaction(function () use ($propriete, $user, $motif, $rejectedAt, $previousStatus) {
+            $propriete->update([
+                'status' => 'rejected',
+                'motif_rejet' => $motif,
+                'rejected_at' => $rejectedAt,
+                'rejected_by' => $user->id,
+            ]);
 
-        if ($propriete->user) {
-            $notificationService->dispatchWithFallback(
-                canal: 'sms',
-                filePriorite: 'notifications-paiement',
-                destinataireType: 'agent',
-                destinataireIdentifiant: $propriete->user->telephone ?? $propriete->user->email,
-                sujet: 'Publication refusée',
-                contenuPublic: "Votre annonce #{$propriete->id} a été rejetée. Motif: {$validated['motif']}",
-                userId: $propriete->user_id,
-                referenceEvenement: "PROP-{$propriete->id}"
-            );
-        }
+            PropertyModerationHistory::create([
+                'propriete_id' => $propriete->id,
+                'actor_id' => $user->id,
+                'actor_role' => $user->primaryRoleName(),
+                'action' => 'rejected',
+                'previous_status' => $previousStatus,
+                'new_status' => 'rejected',
+                'motif' => $motif,
+            ]);
+
+            AuditService::log('moderation_propriete_rejetee', $propriete, [
+                'moderateur_id' => $user->id,
+                'motif' => $motif,
+                'rejected_at' => $rejectedAt->toIso8601String(),
+            ]);
+        });
+
+        DB::afterCommit(function () use ($propriete, $user, $motif, $rejectedAt, $publicationTitle, $notificationService) {
+            if (! $propriete->user_id) {
+                return;
+            }
+
+            NotificationInterne::create([
+                'user_id' => $propriete->user_id,
+                'type' => 'publication_rejetee',
+                'titre' => 'Publication rejetée',
+                'message' => "Votre publication \"{$publicationTitle}\" n'a pas été approuvée par notre équipe de modération. Consultez le motif du rejet pour comprendre les raisons de cette décision et apporter les corrections nécessaires.",
+                'data' => [
+                    'property_id' => $propriete->id,
+                    'propriete_id' => $propriete->id,
+                    'property_title' => $publicationTitle,
+                    'status' => 'rejected',
+                    'motif_rejet' => $motif,
+                    'rejected_at' => $rejectedAt->toIso8601String(),
+                    'rejected_by' => $user->id,
+                    'action_label' => 'Voir le motif du rejet',
+                    'action_url' => "/my-properties?section=rejected&propertyId={$propriete->id}",
+                ],
+                'lu' => false,
+            ]);
+
+            if ($propriete->user) {
+                try {
+                    $notificationService->dispatchWithFallback(
+                        canal: 'sms',
+                        filePriorite: 'notifications-paiement',
+                        destinataireType: 'agent',
+                        destinataireIdentifiant: $propriete->user->telephone ?? $propriete->user->email,
+                        sujet: 'Publication rejetée',
+                        contenuPublic: "Votre publication \"{$publicationTitle}\" (#{$propriete->id}) a été rejetée. Motif: {$motif}",
+                        userId: $propriete->user_id,
+                        referenceEvenement: "PROP-{$propriete->id}"
+                    );
+                } catch (\Throwable $e) {
+                    // Ne jamais bloquer le rejet si le canal SMS externe est indisponible
+                }
+            }
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'L\'annonce a été rejetée avec succès.',
-            'propriete' => $propriete,
+            'propriete' => $propriete->fresh(['rejectedBy:id,name,prenom', 'moderationHistories.actor:id,name,prenom']),
         ]);
     }
 
@@ -360,5 +457,20 @@ use OpenApi\Attributes as OA;class CatalogModerationController extends Controlle
             'propriete_id' => $propriete->id,
             'documents' => $documents,
         ]);
+    }
+
+    /**
+     * Formate un titre lisible pour la publication dans les notifications.
+     */
+    protected function formatPublicationTitle(Proprietes $propriete): string
+    {
+        $typeLabel = ucfirst((string) ($propriete->type ?: 'Bien'));
+        $txLabel = $propriete->transaction_type === 'vente' ? 'Vente' : 'Location';
+        $location = implode(', ', array_values(array_filter([
+            $propriete->commune,
+            $propriete->quartier,
+        ])));
+
+        return trim("{$typeLabel} ({$txLabel})" . ($location !== '' ? " - {$location}" : ''));
     }
 }

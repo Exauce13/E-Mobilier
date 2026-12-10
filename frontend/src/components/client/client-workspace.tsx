@@ -43,7 +43,9 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RejectionDetailModal } from '@/components/properties/rejection-detail-modal';
 import { PropertyDocumentsManagerModal } from '@/components/property/property-documents-manager-modal';
+import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -87,11 +89,15 @@ const VISIT_STATUS_TABS = [
 interface ClientWorkspaceProps {
   embeddedInTabs?: boolean;
   initialSection?: ClientWorkspaceSection;
+  initialStatusFilter?: string;
+  initialInspectRejectedId?: number | null;
 }
 
 export function ClientWorkspace({
   embeddedInTabs = false,
   initialSection = 'annonces',
+  initialStatusFilter,
+  initialInspectRejectedId = null,
 }: ClientWorkspaceProps) {
   const theme = useTheme();
   const { isDark } = useThemeMode();
@@ -146,9 +152,26 @@ export function ClientWorkspace({
   const [propsTotal, setPropsTotal] = useState(0);
   const [propsLoading, setPropsLoading] = useState(true);
   const [propsError, setPropsError] = useState<string | null>(null);
-  const [propStatusFilter, setPropStatusFilter] = useState<string>('tous');
+  const [propStatusFilter, setPropStatusFilter] = useState<string>(initialStatusFilter || 'tous');
   const [propSearch, setPropSearch] = useState('');
   const [debouncedPropSearch, setDebouncedPropSearch] = useState('');
+
+  // Modal de consultation du motif de rejet et historique de modération
+  const [inspectRejectedProp, setInspectRejectedProp] = useState<BackendProperty | null>(null);
+  const [inspectRejectedId, setInspectRejectedId] = useState<number | null>(initialInspectRejectedId);
+
+  useEffect(() => {
+    if (initialStatusFilter) {
+      setPropStatusFilter(initialStatusFilter);
+    }
+  }, [initialStatusFilter]);
+
+  useEffect(() => {
+    if (initialInspectRejectedId) {
+      setInspectRejectedId(initialInspectRejectedId);
+      setInspectRejectedProp(null);
+    }
+  }, [initialInspectRejectedId]);
 
   // Modal de gestion documentaire (espace propriétaire uniquement)
   const [docsManagerProp, setDocsManagerProp] = useState<BackendProperty | null>(null);
@@ -956,7 +979,7 @@ export function ClientWorkspace({
                     { key: 'tous', label: 'Tous' },
                     { key: 'published', label: 'Publiés' },
                     { key: 'pending', label: 'En attente' },
-                    { key: 'rejected', label: 'Rejetés' },
+                    { key: 'rejected', label: 'Publications rejetées' },
                     { key: 'sold_rented', label: 'Conclus' },
                   ].map((f) => {
                     const active = propStatusFilter === f.key;
@@ -1072,13 +1095,32 @@ export function ClientWorkspace({
                             {prop.is_negotiable ? ' • Négociable' : ''}
                           </Text>
 
-                          {prop.motif_rejet ? (
+                          {prop.status === 'rejected' || prop.motif_rejet ? (
                             <View style={styles.rejectBox}>
-                              <Text style={styles.rejectText}>Motif rejet : {prop.motif_rejet}</Text>
+                              <Text style={styles.rejectText}>
+                                Motif du rejet : {prop.motif_rejet || 'Consultez les détails du rejet.'}
+                              </Text>
+                              {prop.rejected_at ? (
+                                <Text style={{ color: '#991B1B', fontSize: 11, marginTop: 2 }}>
+                                  Rejetée le {new Date(prop.rejected_at).toLocaleDateString('fr-FR')}
+                                </Text>
+                              ) : null}
                             </View>
                           ) : null}
 
                           <View style={styles.actionBtns}>
+                            {prop.status === 'rejected' && (
+                              <Pressable
+                                onPress={() => {
+                                  setInspectRejectedProp(prop);
+                                  setInspectRejectedId(prop.id);
+                                }}
+                                style={[styles.smallBtn, { backgroundColor: '#FEE2E2' }]}>
+                                <Text style={{ color: '#991B1B', fontWeight: '800', fontSize: 12 }}>
+                                  Voir le motif
+                                </Text>
+                              </Pressable>
+                            )}
                             <Pressable
                               onPress={() => router.push(`/property/${prop.id}` as any)}
                               style={[styles.smallBtn, { backgroundColor: theme.backgroundElement }]}>
@@ -1095,7 +1137,7 @@ export function ClientWorkspace({
                               onPress={() => openEditProp(prop)}
                               style={[styles.smallBtn, { backgroundColor: theme.primaryLight }]}>
                               <Text style={{ color: theme.primaryDark, fontWeight: '700', fontSize: 12 }}>
-                                Modifier
+                                {prop.status === 'rejected' ? 'Modifier et soumettre à nouveau' : 'Modifier'}
                               </Text>
                             </Pressable>
                             <Pressable
@@ -1773,6 +1815,8 @@ export function ClientWorkspace({
                 </Pressable>
               </View>
 
+              <NotificationSoundSettings />
+
               <Pressable
                 onPress={() => void logout()}
                 style={[styles.logoutBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
@@ -1799,8 +1843,15 @@ export function ClientWorkspace({
               { backgroundColor: theme.cardBackground, borderColor: theme.cardBorder },
             ]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>
-              Modifier l’annonce #{editingProp?.id}
+              {editingProp?.status === 'rejected'
+                ? `Corriger et soumettre l’annonce #${editingProp?.id}`
+                : `Modifier l’annonce #${editingProp?.id}`}
             </Text>
+            {editingProp?.status === 'rejected' && editingProp.motif_rejet ? (
+              <View style={styles.rejectBox}>
+                <Text style={styles.rejectText}>Motif du rejet : {editingProp.motif_rejet}</Text>
+              </View>
+            ) : null}
             {editPropError ? (
               <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>{editPropError}</Text>
             ) : null}
@@ -2037,7 +2088,11 @@ export function ClientWorkspace({
               disabled={savingProp}
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}>
               <Text style={styles.primaryBtnText}>
-                {savingProp ? 'Enregistrement...' : 'Enregistrer les modifications'}
+                {savingProp
+                  ? 'Enregistrement...'
+                  : editingProp?.status === 'rejected'
+                  ? 'Enregistrer et soumettre à nouveau'
+                  : 'Enregistrer les modifications'}
               </Text>
             </Pressable>
             <Pressable onPress={() => setEditingProp(null)} style={{ alignItems: 'center', padding: 8 }}>
@@ -2058,6 +2113,17 @@ export function ClientWorkspace({
             prev && prev.id === propertyId ? { ...prev, documents: nextDocs } : prev
           );
         }}
+      />
+
+      <RejectionDetailModal
+        visible={Boolean(inspectRejectedProp || inspectRejectedId)}
+        property={inspectRejectedProp}
+        propertyId={inspectRejectedId}
+        onClose={() => {
+          setInspectRejectedProp(null);
+          setInspectRejectedId(null);
+        }}
+        onEditAndResubmit={(prop) => openEditProp(prop)}
       />
 
       {/* =================================================================== */}
