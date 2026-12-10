@@ -2,9 +2,20 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { Platform } from 'react-native';
+import { LogBox, Platform } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+
+if (__DEV__) {
+  LogBox.ignoreLogs(["The action 'ROUTE_NAMES_CHANGED'"]);
+  const originalConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    if (typeof args[0] === 'string' && args[0].includes("The action 'ROUTE_NAMES_CHANGED'")) {
+      return;
+    }
+    originalConsoleError(...args);
+  };
+}
 
 if (Platform.OS === 'web') {
   require('@/global.css');

@@ -568,6 +568,20 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
             $data['user'] = null;
         }
 
+        // Sécurisation des documents administratifs : seuls l'auteur et les modérateurs habilités
+        // peuvent recevoir les métadonnées complètes et URLs de téléchargement.
+        // Les visiteurs / clients tiers voient uniquement les types de documents fournis.
+        $canViewRawDocuments = $user !== null && Gate::forUser($user)->allows('viewDocuments', $propriete);
+        if (! $canViewRawDocuments && $isUnlocked) {
+            $data['documents'] = $propriete->documents->map(fn ($doc) => [
+                'id' => $doc->id,
+                'document_type' => $doc->document_type,
+                'document_label' => $doc->document_label,
+                'status' => 'Fourni',
+                'is_provided' => true,
+            ])->values()->all();
+        }
+
         return $data;
     }
 
@@ -805,7 +819,7 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
                 'type' => $type,
                 'transaction_type' => $transactionType,
                 'commune' => $communeClean,
-                'arrondissement' => (string) (int) $postrequest->input('arrondissement'),
+                'arrondissement' => trim((string) $postrequest->input('arrondissement')),
                 'quartier' => trim((string) $postrequest->input('quartier')),
                 'location_details' => $postrequest->input('location_details'),
                 'accessibilite' => $postrequest->input('accessibilite'),
@@ -964,7 +978,7 @@ use OpenApi\Attributes as OA;class PosteController extends Controller
                 if ($request->has($field)) {
                     $value = $request->input($field);
                     if ($field === 'arrondissement' && $value !== null && $value !== '') {
-                        $value = (string) (int) $value;
+                        $value = trim((string) $value);
                     } elseif ($field === 'quartier' && is_string($value)) {
                         $value = trim($value);
                     }

@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
-import { propertyDocumentsApi } from '@/services/api';
+import { propertyDocumentsApi, proprietesApi } from '@/services/api';
 import {
   PARCELLE_DOCUMENT_OPTIONS,
   type BackendProperty,
@@ -34,6 +34,7 @@ interface PropertyDocumentsManagerModalProps {
   property: BackendProperty | null;
   onClose: () => void;
   onDocumentsUpdated?: (propertyId: number, documents: PropertyDocumentItem[]) => void;
+  onResubmitted?: (propertyId: number, message: string) => void;
 }
 
 function formatDocSize(bytes?: number | null): string {
@@ -79,6 +80,7 @@ export function PropertyDocumentsManagerModal({
   property,
   onClose,
   onDocumentsUpdated,
+  onResubmitted,
 }: PropertyDocumentsManagerModalProps) {
   const theme = useTheme();
   const [documents, setDocuments] = useState<PropertyDocumentItem[]>(property?.documents ?? []);
@@ -378,6 +380,44 @@ export function PropertyDocumentsManagerModal({
               </Pressable>
             </View>
           </ScrollView>
+
+          {property.status === 'rejected' && (
+            <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.cardBorder }}>
+              <Pressable
+                disabled={busyId !== null}
+                onPress={async () => {
+                  setBusyId('resubmit');
+                  setErrorMsg(null);
+                  try {
+                    const res = await proprietesApi.resubmit(property.id);
+                    if (res.success) {
+                      onResubmitted?.(
+                        property.id,
+                        res.message || 'Votre publication a été soumise à nouveau pour validation.'
+                      );
+                      onClose();
+                    } else {
+                      setErrorMsg(res.message || 'Impossible de soumettre à nouveau.');
+                    }
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+                style={{
+                  backgroundColor: theme.primary,
+                  paddingVertical: 12,
+                  borderRadius: 12,
+                  alignItems: 'center',
+                  opacity: busyId === 'resubmit' ? 0.7 : 1,
+                }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                  {busyId === 'resubmit'
+                    ? 'Soumission en cours...'
+                    : 'Soumettre à nouveau pour validation'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       </View>
     </Modal>

@@ -98,39 +98,26 @@ class ProprietePolicy
 
     /**
      * Consultation / téléchargement sécurisé des documents administratifs d'un bien.
+     * Strictement réservé à l'auteur du bien, aux Super Admins (Principal/Technique),
+     * à l'Admin, à la Secrétaire, ou au Responsable de zone pour sa propre zone uniquement.
+     * Les visiteurs et clients tiers n'ont jamais accès aux fichiers originaux.
      */
     public function viewDocuments(?User $user, Proprietes $propriete): bool
     {
-        if ($user) {
-            if ((int) $propriete->user_id === (int) $user->id) {
-                return true;
-            }
-
-            if ($this->isSuperAdminOrLegacyAdmin($user) || $user->isSecretaire()) {
-                return true;
-            }
-
-            if ($user->isResponsableZone()) {
-                if ($propriete->status === 'published') {
-                    return true;
-                }
-                if ($user->zone_id !== null && (int) $propriete->zone_id === (int) $user->zone_id) {
-                    return true;
-                }
-            }
+        if (! $user) {
+            return false;
         }
 
-        // Pour un bien publié : accessible si les paiements sont désactivés ou si la vue a été débloquée
-        if ($propriete->status === 'published') {
-            if (! config('payments.enabled', false)) {
-                return true;
-            }
+        if ((int) $propriete->user_id === (int) $user->id) {
+            return true;
+        }
 
-            if ($user) {
-                return \App\Models\Paiement_vue::where('client_id', $user->id)
-                    ->where('property_id', $propriete->id)
-                    ->exists();
-            }
+        if ($this->isSuperAdminOrLegacyAdmin($user) || $user->isSecretaire()) {
+            return true;
+        }
+
+        if ($user->isResponsableZone() && $user->zone_id !== null && (int) $propriete->zone_id === (int) $user->zone_id) {
+            return true;
         }
 
         return false;

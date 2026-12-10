@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Models\NotificationInterne;
 use App\Models\PropertyModerationHistory;
 use App\Models\Proprietes;
+use App\Models\Proprietes_document;
+use App\Models\Proprietes_media;
 use App\Models\User;
 use App\Models\Zone;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PublicationModerationWorkflowTest extends TestCase
@@ -229,5 +233,59 @@ class PublicationModerationWorkflowTest extends TestCase
             ->assertStatus(200);
         $this->assertArrayNotHasKey('motif_rejet', $otherView->json('data'));
         $this->assertArrayNotHasKey('moderation_histories', $otherView->json('data'));
+    }
+
+    public function test_author_can_update_text_photos_and_documents_and_resubmit(): void
+    {
+        Storage::fake('public');
+
+        $propriete = $this->createPendingProperty($this->authorClient);
+        $oldMedia = Proprietes_media::create([
+            'propriete_id' => $propriete->id,
+            'media_type' => 'image',
+            'media_url' => '/storage/proprietes/media/old_photo.jpg',
+        ]);
+        $oldDoc = Proprietes_document::create([
+            'propriete_id' => $propriete->id,
+            'document_type' => 'titre_foncier',
+            'file_path' => 'proprietes/documents/old_doc.pdf',
+            'storage_disk' => 'public',
+            'original_name' => 'old_doc.pdf',
+            'uploaded_by' => $this->authorClient->id,
+        ]);
+
+        // Rejet par Super Admin
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/admin/proprietes/{$propriete->id}/rejeter", [
+                'motif' => 'Merci de remplacer la photo floue et le titre foncier.',
+            ])
+            ->assertStatus(200);
+
+        // Modification simultanée texte + suppression/ajout photos + suppression/ajout documents
+        $res = $this->actingAs($this->authorClient, 'sanctum')
+            ->post("/api/proprietes/{$propriete->id}", [
+                'arrondissement' => '12A',
+                'description' => 'Description corrigée avec nouvelles pièces.',
+                'delete_media_ids' => [$oldMedia->id],
+                'delete_document_ids' => [$oldDoc->id],
+                'photos' => [
+                    UploadedFile::fake()->image('new_photo_1.jpg'),
+                    UploadedFile::fake()->image('new_photo_2.png'),
+                ],
+                'documents' => [
+                    UploadedFile::fake()->create('new_titre.pdf', 200, 'application/pdf'),
+                ],
+                'document_types' => ['titre_foncier'],
+            ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.arrondissement', '12A');
+
+        $propriete->refresh();
+        $this->assertDatabaseMissing('proprietes_media', ['id' => $oldMedia->id]);
+        $this->assertDatabaseMissing('proprietes_documents', ['id' => $oldDoc->id]);
+        $this->assertEquals(2, $propriete->media()->count());
+        $this->assertEquals(1, $propriete->documents()->count());
     }
 }

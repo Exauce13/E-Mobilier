@@ -17,7 +17,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AgentWorkspace } from '@/components/agent/agent-workspace';
 import { ClientWorkspace } from '@/components/client/client-workspace';
-import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -308,8 +307,6 @@ function StandaloneProfileScreen() {
               <Text style={[styles.linkLabel, { color: theme.text }]}>Conditions Générales (CGU)</Text>
             </Pressable>
           </View>
-
-          <NotificationSoundSettings />
 
           <Pressable
             onPress={() => void logout()}

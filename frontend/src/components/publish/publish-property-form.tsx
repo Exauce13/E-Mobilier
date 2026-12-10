@@ -48,6 +48,7 @@ import {
 } from '@/types/api';
 import {
   isPositiveIntegerDigits,
+  isValidArrondissement,
   isValidQuartier,
   isValidRentalAvanceMonths,
   sanitizeDigitsOnly,
@@ -486,9 +487,8 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
     }
     if (!arrondissement.trim()) {
       next.arrondissement = "L'arrondissement est obligatoire.";
-    } else if (!isPositiveIntegerDigits(arrondissement, false)) {
-      next.arrondissement =
-        "L'arrondissement doit contenir uniquement des chiffres entiers positifs (ex: 1, 2, 12).";
+    } else if (!isValidArrondissement(arrondissement)) {
+      next.arrondissement = 'Veuillez renseigner un arrondissement valide.';
     }
     if (!quartier.trim()) {
       next.quartier = 'Le quartier est obligatoire.';
@@ -987,7 +987,7 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
 
             <View style={twoColLayout ? styles.twoCol : styles.oneCol}>
               <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: theme.text }]}>Arrondissement (chiffres uniquement) *</Text>
+                <Text style={[styles.label, { color: theme.text }]}>Arrondissement *</Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -997,24 +997,15 @@ export function PublishPropertyForm({ mode, bottomPadding = 40 }: PublishPropert
                       borderColor: errors.arrondissement ? '#DC2626' : theme.cardBorder,
                     },
                   ]}
-                  placeholder="Ex: 1, 2, 12"
+                  placeholder="Ex: 1er, 2e, 12A, Zongo 1"
                   placeholderTextColor={theme.textSecondary}
-                  keyboardType="number-pad"
-                  inputMode="numeric"
                   value={arrondissement}
                   onChangeText={(v) => {
-                    const cleaned = sanitizeDigitsOnly(v);
-                    setArrondissement(cleaned);
-                    if (v !== cleaned) {
+                    setArrondissement(v);
+                    if (v.trim() && !isValidArrondissement(v)) {
                       setErrors((p) => ({
                         ...p,
-                        arrondissement:
-                          "L'arrondissement accepte uniquement des chiffres entiers positifs (0 à 9).",
-                      }));
-                    } else if (cleaned && !isPositiveIntegerDigits(cleaned, false)) {
-                      setErrors((p) => ({
-                        ...p,
-                        arrondissement: "L'arrondissement doit être un entier positif (ex: 1, 2, 12).",
+                        arrondissement: 'Veuillez renseigner un arrondissement valide.',
                       }));
                     } else if (errors.arrondissement) {
                       setErrors((p) => ({ ...p, arrondissement: undefined }));

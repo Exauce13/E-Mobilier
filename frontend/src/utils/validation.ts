@@ -65,6 +65,17 @@ export function isValidQuartier(value: string): boolean {
   return /^(?=.*\p{L})[\p{L}0-9\s'\u2019-]+$/u.test(trimmed);
 }
 
+/**
+ * Valide un arrondissement :
+ * - Lettres (avec accents), chiffres, espaces, tirets, apostrophes, points et ° autorisés
+ * - Longueur entre 1 et 120 caractères (ex: 1, 1er, 2e, 12A, Zongo 1, Parakou 2)
+ */
+export function isValidArrondissement(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 1 || trimmed.length > 120) return false;
+  return /^[\p{L}\p{N}\s'\u2019.,°-]+$/u.test(trimmed);
+}
+
 export function splitFullName(fullName?: string, nom?: string, prenom?: string): { nom: string; prenom: string } {
   if (nom && prenom) {
     return { nom: nom.trim(), prenom: prenom.trim() };

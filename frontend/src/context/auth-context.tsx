@@ -91,6 +91,8 @@ interface AuthContextType {
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   refreshUnreadCount: () => Promise<void>;
+  markNotificationAsRead: (id: number) => Promise<{ success: boolean; nonLues?: number }>;
+  markAllNotificationsAsRead: () => Promise<{ success: boolean }>;
   hasRole: (roleName: string) => boolean;
   hasAnyRole: (roleNames: string[]) => boolean;
   getDashboardRoute: () => string;
@@ -153,48 +155,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalVisible, setAuthModalVisible] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
-  const hasInitializedUnreadRef = useRef(false);
-  const lastKnownUnreadCountRef = useRef(0);
-  const lastKnownLatestNotifIdRef = useRef(0);
+  const inFlightReadIdsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
-    hasInitializedUnreadRef.current = false;
-    lastKnownUnreadCountRef.current = 0;
-    lastKnownLatestNotifIdRef.current = 0;
-    void NotificationSoundService.setCurrentUser(user?.id ?? null);
+    inFlightReadIdsRef.current.clear();
+    NotificationSoundService.resetSession();
   }, [user?.id]);
 
   const refreshUnreadCount = useCallback(async () => {
     const token = await tokenStorage.get();
     if (!token) {
-      hasInitializedUnreadRef.current = false;
-      lastKnownUnreadCountRef.current = 0;
-      lastKnownLatestNotifIdRef.current = 0;
+      NotificationSoundService.resetSession();
       setUnreadNotificationsCount(0);
       return;
     }
     const res = await notificationsApi.list(1, 1);
     if (res.success && res.statistiques) {
       const newUnread = Number(res.statistiques.non_lues ?? 0);
-      const latestItem = Array.isArray(res.data) && res.data.length > 0 ? res.data[0] : null;
-      const latestId = latestItem?.id ? Number(latestItem.id) : 0;
-
-      if (hasInitializedUnreadRef.current) {
-        const hasNewById =
-          latestId > lastKnownLatestNotifIdRef.current && Boolean(latestItem && !latestItem.lu);
-        const hasNewByCount = latestId === 0 && newUnread > lastKnownUnreadCountRef.current;
-
-        if (hasNewById || hasNewByCount) {
-          void NotificationSoundService.notifyNewNotification(latestId || undefined);
-        }
-      }
-
-      lastKnownUnreadCountRef.current = newUnread;
-      if (latestId > 0) {
-        lastKnownLatestNotifIdRef.current = Math.max(lastKnownLatestNotifIdRef.current, latestId);
-      }
-      hasInitializedUnreadRef.current = true;
       setUnreadNotificationsCount(newUnread);
+      NotificationSoundService.syncUnreadCount(newUnread);
+    }
+  }, []);
+
+  const markNotificationAsRead = useCallback(
+    async (id: number): Promise<{ success: boolean; nonLues?: number }> => {
+      if (inFlightReadIdsRef.current.has(id)) {
+        return { success: false };
+      }
+      inFlightReadIdsRef.current.add(id);
+      try {
+        const res = await notificationsApi.markRead(id);
+        if (res.success) {
+          const nonLues = Number(res.statistiques?.non_lues ?? 0);
+          setUnreadNotificationsCount(nonLues);
+          NotificationSoundService.syncUnreadCount(nonLues);
+          return { success: true, nonLues };
+        }
+        return { success: false };
+      } catch {
+        return { success: false };
+      } finally {
+        inFlightReadIdsRef.current.delete(id);
+      }
+    },
+    []
+  );
+
+  const markAllNotificationsAsRead = useCallback(async (): Promise<{ success: boolean }> => {
+    try {
+      const res = await notificationsApi.markAllRead();
+      if (res.success) {
+        setUnreadNotificationsCount(0);
+        NotificationSoundService.syncUnreadCount(0);
+        return { success: true };
+      }
+      return { success: false };
+    } catch {
+      return { success: false };
     }
   }, []);
 
@@ -568,6 +585,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logout,
         refreshProfile,
         refreshUnreadCount,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
         hasRole,
         hasAnyRole,
         getDashboardRoute,

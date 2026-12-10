@@ -35,6 +35,7 @@ import {
   View,
 } from 'react-native';
 
+import { useAuth } from '@/context/auth-context';
 import {
   adminApi,
   getStorageBaseUrl,
@@ -105,6 +106,7 @@ export function SuperAdminNotificationBell({
   compact?: boolean;
   darkVariant?: boolean;
 }) {
+  const { markNotificationAsRead, markAllNotificationsAsRead } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [category, setCategory] = useState<SupervisionNotificationCategory>('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -153,14 +155,16 @@ export function SuperAdminNotificationBell({
         if (res.success && Array.isArray(res.data)) {
           setItems(res.data);
           if (res.counts) {
+            const totalUnread = Number(res.counts.total_unread ?? 0);
             setCounts({
-              total_unread: Number(res.counts.total_unread ?? 0),
+              total_unread: totalUnread,
               publications_unread: Number(res.counts.publications_unread ?? 0),
               visites_unread: Number(res.counts.visites_unread ?? 0),
               recherches_unread: Number(res.counts.recherches_unread ?? 0),
               autres_unread: Number(res.counts.autres_unread ?? 0),
               total: Number(res.counts.total ?? 0),
             });
+            NotificationSoundService.syncUnreadCount(totalUnread);
           }
           if (res.sidebar_badges) {
             onSidebarBadgesChangeRef.current?.(res.sidebar_badges);
@@ -265,53 +269,49 @@ export function SuperAdminNotificationBell({
 
   const handleMarkSingleRead = async (notif: NotificationInterneItem) => {
     if (notif.lu) return;
-    setItems((prev) => prev.map((n) => (n.id === notif.id ? { ...n, lu: true } : n)));
-    setCounts((prev) => ({
-      ...prev,
-      total_unread: Math.max(0, prev.total_unread - 1),
-      publications_unread:
-        notif.category === 'publications'
-          ? Math.max(0, prev.publications_unread - 1)
-          : prev.publications_unread,
-      visites_unread:
-        notif.category === 'visites'
-          ? Math.max(0, prev.visites_unread - 1)
-          : prev.visites_unread,
-      recherches_unread:
-        notif.category === 'recherches'
-          ? Math.max(0, prev.recherches_unread - 1)
-          : prev.recherches_unread,
-      autres_unread:
-        notif.category === 'autres'
-          ? Math.max(0, (prev.autres_unread ?? 0) - 1)
-          : prev.autres_unread,
-    }));
-
-    const res = await notificationsApi.markRead(notif.id);
+    const res = await markNotificationAsRead(notif.id);
     if (res.success) {
-      await fetchNotifications({ silent: true });
-    } else {
-      await fetchNotifications({ silent: true });
+      setItems((prev) => prev.map((n) => (n.id === notif.id ? { ...n, lu: true } : n)));
+      setCounts((prev) => ({
+        ...prev,
+        total_unread:
+          res.nonLues !== undefined ? res.nonLues : Math.max(0, prev.total_unread - 1),
+        publications_unread:
+          notif.category === 'publications'
+            ? Math.max(0, prev.publications_unread - 1)
+            : prev.publications_unread,
+        visites_unread:
+          notif.category === 'visites'
+            ? Math.max(0, prev.visites_unread - 1)
+            : prev.visites_unread,
+        recherches_unread:
+          notif.category === 'recherches'
+            ? Math.max(0, prev.recherches_unread - 1)
+            : prev.recherches_unread,
+        autres_unread:
+          notif.category === 'autres'
+            ? Math.max(0, (prev.autres_unread ?? 0) - 1)
+            : prev.autres_unread,
+      }));
     }
+    await fetchNotifications({ silent: true });
   };
 
   const handleMarkAllRead = async () => {
-    setHasNewPulse(false);
-    setItems((prev) => prev.map((n) => ({ ...n, lu: true })));
-    setCounts((prev) => ({
-      ...prev,
-      total_unread: 0,
-      publications_unread: 0,
-      visites_unread: 0,
-      recherches_unread: 0,
-      autres_unread: 0,
-    }));
-    const res = await notificationsApi.markAllRead();
+    const res = await markAllNotificationsAsRead();
     if (res.success) {
-      await fetchNotifications({ silent: true });
-    } else {
-      await fetchNotifications({ silent: true });
+      setHasNewPulse(false);
+      setItems((prev) => prev.map((n) => ({ ...n, lu: true })));
+      setCounts((prev) => ({
+        ...prev,
+        total_unread: 0,
+        publications_unread: 0,
+        visites_unread: 0,
+        recherches_unread: 0,
+        autres_unread: 0,
+      }));
     }
+    await fetchNotifications({ silent: true });
   };
 
   const handleOpenNotificationItem = async (notif: NotificationInterneItem) => {

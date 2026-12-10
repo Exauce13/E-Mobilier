@@ -652,9 +652,6 @@ export default function PropertyDetailScreen() {
                             (doc.document_type || doc.type || 'Document')
                               .replace(/_/g, ' ')
                               .toUpperCase();
-                          const sizeText = formatDocSize(doc.file_size);
-                          const isBusy = docBusyId === `open-${doc.id}`;
-
                           return (
                             <View
                               key={doc.id}
@@ -662,64 +659,24 @@ export default function PropertyDetailScreen() {
                                 styles.docRow,
                                 {
                                   borderColor: theme.cardBorder,
-                                  flexWrap: 'wrap',
                                   backgroundColor: theme.backgroundElement,
                                 },
                               ]}>
                               <FileText size={16} color={theme.primary} strokeWidth={2} />
-                              <View style={{ flex: 1, minWidth: 140 }}>
-                                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 13 }}>
-                                  {label}
-                                </Text>
-                                <Text
-                                  numberOfLines={1}
-                                  style={{ color: theme.textSecondary, fontSize: 11, marginTop: 1 }}>
-                                  {doc.original_name || doc.nom || 'Pièce justificative'}
-                                  {sizeText ? ` • ${sizeText}` : ''}
+                              <Text style={{ flex: 1, color: theme.text, fontWeight: '700', fontSize: 13 }}>
+                                {label}
+                              </Text>
+                              <View
+                                style={{
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 4,
+                                  borderRadius: 999,
+                                  backgroundColor: theme.primaryLight,
+                                }}>
+                                <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 11 }}>
+                                  Fourni
                                 </Text>
                               </View>
-
-                              {isBusy ? (
-                                <ActivityIndicator size="small" color={theme.primary} />
-                              ) : (
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                  <Pressable
-                                    onPress={() => void handleOpenDocument(doc, true)}
-                                    style={{
-                                      flexDirection: 'row',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      paddingHorizontal: 9,
-                                      paddingVertical: 6,
-                                      borderRadius: 8,
-                                      backgroundColor: theme.primaryLight,
-                                    }}>
-                                    <Eye size={13} color={theme.primaryDark} strokeWidth={2.2} />
-                                    <Text style={{ color: theme.primaryDark, fontWeight: '800', fontSize: 11 }}>
-                                      Consulter
-                                    </Text>
-                                  </Pressable>
-
-                                  <Pressable
-                                    onPress={() => void handleOpenDocument(doc, false)}
-                                    style={{
-                                      flexDirection: 'row',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      paddingHorizontal: 9,
-                                      paddingVertical: 6,
-                                      borderRadius: 8,
-                                      borderWidth: 1,
-                                      borderColor: theme.cardBorder,
-                                      backgroundColor: theme.cardBackground,
-                                    }}>
-                                    <Download size={13} color={theme.text} strokeWidth={2.2} />
-                                    <Text style={{ color: theme.text, fontWeight: '700', fontSize: 11 }}>
-                                      Télécharger
-                                    </Text>
-                                  </Pressable>
-                                </View>
-                              )}
                             </View>
                           );
                         })

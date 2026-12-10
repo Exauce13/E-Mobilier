@@ -12,10 +12,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   FileText,
+  Info,
   Lock,
   LogOut,
   MapPin,
+  Pencil,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -39,9 +42,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EditPropertyModal } from '@/components/properties/edit-property-modal';
 import { RejectionDetailModal } from '@/components/properties/rejection-detail-modal';
 import { PropertyDocumentsManagerModal } from '@/components/property/property-documents-manager-modal';
-import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
+import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -913,45 +917,54 @@ export function AgentWorkspace({
 
                           <View style={styles.actionBtns}>
                             {prop.status === 'rejected' && (
-                              <Pressable
+                              <ActionIconButton
+                                variant="info"
+                                tooltip="Voir le motif"
+                                ariaLabel="Voir le motif du rejet"
                                 onPress={() => {
                                   setInspectRejectedProp(prop);
                                   setInspectRejectedId(prop.id);
                                 }}
-                                style={[styles.smallBtn, { backgroundColor: '#FEE2E2' }]}>
-                                <Text style={{ color: '#991B1B', fontWeight: '800', fontSize: 12 }}>
-                                  Voir le motif
-                                </Text>
-                              </Pressable>
+                                icon={<Info size={16} color="#2563EB" strokeWidth={2.2} />}
+                              />
                             )}
-                            <Pressable
+                            <ActionIconButton
+                              variant="info"
+                              tooltip="Voir détails"
+                              ariaLabel="Voir les détails de la publication"
                               onPress={() => router.push(`/property/${prop.id}` as any)}
-                              style={[styles.smallBtn, { backgroundColor: theme.backgroundElement }]}>
-                              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 12 }}>
-                                Voir détails
-                              </Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<Eye size={16} color="#2563EB" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="docs"
+                              tooltip="Documents"
+                              ariaLabel={`Documents (${prop.documents?.length ?? 0})`}
+                              badgeCount={prop.documents?.length ?? 0}
                               onPress={() => setDocsManagerProp(prop)}
-                              style={[styles.smallBtn, { backgroundColor: '#FEF3C7' }]}>
-                              <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 12 }}>
-                                Documents ({prop.documents?.length ?? 0})
-                              </Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<FileText size={16} color="#D97706" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="edit"
+                              tooltip={
+                                prop.status === 'rejected'
+                                  ? 'Modifier et soumettre à nouveau'
+                                  : 'Modifier'
+                              }
+                              ariaLabel={
+                                prop.status === 'rejected'
+                                  ? 'Modifier et soumettre à nouveau'
+                                  : 'Modifier la publication'
+                              }
                               onPress={() => openEditModal(prop)}
-                              style={[styles.smallBtn, { backgroundColor: theme.primaryLight }]}>
-                              <Text style={{ color: theme.primaryDark, fontWeight: '700', fontSize: 12 }}>
-                                {prop.status === 'rejected' ? 'Modifier et soumettre à nouveau' : 'Modifier'}
-                              </Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<Pencil size={16} color="#008751" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="delete"
+                              tooltip="Supprimer"
+                              ariaLabel="Supprimer la publication"
                               onPress={() => void handleDeleteProperty(prop)}
-                              style={[styles.smallBtn, { backgroundColor: '#FEE2E2' }]}>
-                              <Text style={{ color: '#B91C1C', fontWeight: '700', fontSize: 12 }}>
-                                Supprimer
-                              </Text>
-                            </Pressable>
+                              icon={<Trash2 size={16} color="#DC2626" strokeWidth={2.2} />}
+                            />
                           </View>
                         </View>
                       );
@@ -1035,18 +1048,6 @@ export function AgentWorkspace({
 
               {visitSubTab === 'recues' ? (
                 <>
-                  <View
-                    style={[
-                      styles.infoNotice,
-                      { backgroundColor: theme.primaryLight },
-                    ]}>
-                    <Lock size={15} color={theme.primary} strokeWidth={2.2} />
-                    <Text style={{ color: theme.primaryDark, fontSize: 12, fontWeight: '700', flex: 1 }}>
-                      Règle de monopole E-Mobilier : seuls le prénom et le nom du visiteur sont
-                      affichés. La coordination complète est assurée par l'administration E-Mobilier.
-                    </Text>
-                  </View>
-
                   {loadingDash ? (
                     <ActivityIndicator size="large" color={theme.primary} style={{ marginVertical: 24 }} />
                   ) : (dashboard?.visites.length ?? 0) === 0 ? (
@@ -1323,8 +1324,6 @@ export function AgentWorkspace({
                 </Pressable>
               </View>
 
-              <NotificationSoundSettings />
-
               <Pressable
                 onPress={() => void logout()}
                 style={[styles.logoutBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
@@ -1336,9 +1335,18 @@ export function AgentWorkspace({
         </View>
       </ScrollView>
 
+      <EditPropertyModal
+        property={editingProp}
+        onClose={() => setEditingProp(null)}
+        onSaved={(_updated, msg) => {
+          setFeedback({ text: msg, type: 'success' });
+          void loadMyProperties(propsPage);
+        }}
+      />
+
       {/* Quick Property Edit Modal */}
       <Modal
-        visible={Boolean(editingProp)}
+        visible={false}
         transparent
         animationType="fade"
         onRequestClose={() => setEditingProp(null)}>
@@ -1584,6 +1592,10 @@ export function AgentWorkspace({
           setDocsManagerProp((prev) =>
             prev && prev.id === propertyId ? { ...prev, documents: nextDocs } : prev
           );
+        }}
+        onResubmitted={(_propertyId, msg) => {
+          setFeedback({ text: msg, type: 'success' });
+          void loadMyProperties(propsPage);
         }}
       />
 

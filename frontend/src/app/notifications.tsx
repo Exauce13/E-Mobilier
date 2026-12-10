@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -28,7 +27,13 @@ export default function NotificationsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { isMobile, horizontalPadding } = useResponsive();
-  const { isAuthenticated, openAuthModal, refreshUnreadCount } = useAuth();
+  const {
+    isAuthenticated,
+    openAuthModal,
+    refreshUnreadCount,
+    markNotificationAsRead,
+    markAllNotificationsAsRead,
+  } = useAuth();
 
   const [items, setItems] = useState<NotificationInterneItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,13 +78,17 @@ export default function NotificationsScreen() {
   }, [isAuthenticated, load]);
 
   const handleMarkRead = async (id: number) => {
-    const res = await notificationsApi.markRead(id);
-    if (res.success) await load(1, true);
+    const res = await markNotificationAsRead(id);
+    if (res.success) {
+      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, lu: true } : n)));
+    }
   };
 
   const handleMarkAllRead = async () => {
-    const res = await notificationsApi.markAllRead();
-    if (res.success) await load(1, true);
+    const res = await markAllNotificationsAsRead();
+    if (res.success) {
+      setItems((prev) => prev.map((n) => ({ ...n, lu: true })));
+    }
   };
 
   const handleRegisterToken = async () => {
@@ -113,9 +122,10 @@ export default function NotificationsScreen() {
 
   const handleOpenNotificationAction = async (item: NotificationInterneItem) => {
     if (!item.lu) {
-      await notificationsApi.markRead(item.id);
-      setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, lu: true } : n)));
-      await refreshUnreadCount();
+      const res = await markNotificationAsRead(item.id);
+      if (res.success) {
+        setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, lu: true } : n)));
+      }
     }
     const actionUrl = typeof item.data?.action_url === 'string' ? item.data.action_url : null;
     if (actionUrl) {
@@ -198,7 +208,6 @@ export default function NotificationsScreen() {
                   </View>
                 </View>
               </View>
-              <NotificationSoundSettings />
             </View>
           }
           renderItem={({ item }) => {
@@ -260,7 +269,10 @@ export default function NotificationsScreen() {
                   </Text>
                   {actionUrl ? (
                     <Pressable
-                      onPress={() => void handleOpenNotificationAction(item)}
+                      onPress={(e) => {
+                        e?.stopPropagation?.();
+                        void handleOpenNotificationAction(item);
+                      }}
                       style={[
                         styles.actionBtn,
                         { backgroundColor: isRejection ? '#DC2626' : theme.primary },

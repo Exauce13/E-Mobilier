@@ -11,7 +11,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   FileText,
+  Info,
   Lock,
   LogOut,
   Mail,
@@ -43,9 +45,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EditPropertyModal } from '@/components/properties/edit-property-modal';
 import { RejectionDetailModal } from '@/components/properties/rejection-detail-modal';
 import { PropertyDocumentsManagerModal } from '@/components/property/property-documents-manager-modal';
-import { NotificationSoundSettings } from '@/components/settings/notification-sound-settings';
+import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -66,6 +69,7 @@ import { confirmDialog, showMessage } from '@/utils/dialog';
 import {
   getStatusDisplay,
   isPositiveIntegerDigits,
+  isValidArrondissement,
   isValidEmail,
   isValidPersonName,
   isValidPhone,
@@ -435,8 +439,8 @@ export function ClientWorkspace({
       setEditPropError('La commune est obligatoire (au moins 2 caractères).');
       return;
     }
-    if (editArrondissement.trim() && !isPositiveIntegerDigits(editArrondissement, false)) {
-      setEditPropError("L'arrondissement doit contenir uniquement des chiffres entiers positifs (ex: 1, 2, 12).");
+    if (editArrondissement.trim() && !isValidArrondissement(editArrondissement)) {
+      setEditPropError('Veuillez renseigner un arrondissement valide.');
       return;
     }
     if (editQuartier.trim() && !isValidQuartier(editQuartier)) {
@@ -1110,43 +1114,59 @@ export function ClientWorkspace({
 
                           <View style={styles.actionBtns}>
                             {prop.status === 'rejected' && (
-                              <Pressable
+                              <ActionIconButton
+                                variant="info"
+                                tooltip="Voir le motif"
+                                ariaLabel="Voir le motif du rejet"
+                                isDark={isDark}
                                 onPress={() => {
                                   setInspectRejectedProp(prop);
                                   setInspectRejectedId(prop.id);
                                 }}
-                                style={[styles.smallBtn, { backgroundColor: '#FEE2E2' }]}>
-                                <Text style={{ color: '#991B1B', fontWeight: '800', fontSize: 12 }}>
-                                  Voir le motif
-                                </Text>
-                              </Pressable>
+                                icon={<Info size={16} color="#2563EB" strokeWidth={2.2} />}
+                              />
                             )}
-                            <Pressable
+                            <ActionIconButton
+                              variant="info"
+                              tooltip="Voir détails"
+                              ariaLabel="Voir les détails de la publication"
+                              isDark={isDark}
                               onPress={() => router.push(`/property/${prop.id}` as any)}
-                              style={[styles.smallBtn, { backgroundColor: theme.backgroundElement }]}>
-                              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 12 }}>Voir</Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<Eye size={16} color="#2563EB" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="docs"
+                              tooltip="Documents"
+                              ariaLabel={`Documents (${prop.documents?.length ?? 0})`}
+                              badgeCount={prop.documents?.length ?? 0}
+                              isDark={isDark}
                               onPress={() => setDocsManagerProp(prop)}
-                              style={[styles.smallBtn, { backgroundColor: '#FEF3C7' }]}>
-                              <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 12 }}>
-                                Documents ({prop.documents?.length ?? 0})
-                              </Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<FileText size={16} color="#D97706" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="edit"
+                              tooltip={
+                                prop.status === 'rejected'
+                                  ? 'Modifier et soumettre à nouveau'
+                                  : 'Modifier'
+                              }
+                              ariaLabel={
+                                prop.status === 'rejected'
+                                  ? 'Modifier et soumettre à nouveau'
+                                  : 'Modifier la publication'
+                              }
+                              isDark={isDark}
                               onPress={() => openEditProp(prop)}
-                              style={[styles.smallBtn, { backgroundColor: theme.primaryLight }]}>
-                              <Text style={{ color: theme.primaryDark, fontWeight: '700', fontSize: 12 }}>
-                                {prop.status === 'rejected' ? 'Modifier et soumettre à nouveau' : 'Modifier'}
-                              </Text>
-                            </Pressable>
-                            <Pressable
+                              icon={<Pencil size={16} color="#008751" strokeWidth={2.2} />}
+                            />
+                            <ActionIconButton
+                              variant="delete"
+                              tooltip="Supprimer"
+                              ariaLabel="Supprimer la publication"
+                              isDark={isDark}
                               onPress={() => void handleDeleteProp(prop)}
-                              style={[styles.smallBtn, { backgroundColor: '#FEE2E2' }]}>
-                              <Text style={{ color: '#B91C1C', fontWeight: '700', fontSize: 12 }}>
-                                Supprimer
-                              </Text>
-                            </Pressable>
+                              icon={<Trash2 size={16} color="#DC2626" strokeWidth={2.2} />}
+                            />
                           </View>
                         </View>
                       );
@@ -1815,8 +1835,6 @@ export function ClientWorkspace({
                 </Pressable>
               </View>
 
-              <NotificationSoundSettings />
-
               <Pressable
                 onPress={() => void logout()}
                 style={[styles.logoutBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
@@ -1831,8 +1849,17 @@ export function ClientWorkspace({
       {/* =================================================================== */}
       {/* MODAL : MODIFIER UNE ANNONCE                                        */}
       {/* =================================================================== */}
+      <EditPropertyModal
+        property={editingProp}
+        onClose={() => setEditingProp(null)}
+        onSaved={(_updated, msg) => {
+          setFeedback({ text: msg, type: 'success' });
+          void loadMyProperties(propsPage);
+        }}
+      />
+
       <Modal
-        visible={Boolean(editingProp)}
+        visible={false}
         transparent
         animationType="fade"
         onRequestClose={() => setEditingProp(null)}>
@@ -2112,6 +2139,10 @@ export function ClientWorkspace({
           setDocsManagerProp((prev) =>
             prev && prev.id === propertyId ? { ...prev, documents: nextDocs } : prev
           );
+        }}
+        onResubmitted={(_propertyId, msg) => {
+          setFeedback({ text: msg, type: 'success' });
+          void loadMyProperties(propsPage);
         }}
       />
 
