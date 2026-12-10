@@ -94,5 +94,22 @@ return [
         'post_client' => 500,
         'post_agent' => 100,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Fuseau horaire métier & Rappels automatiques des visites
+    |--------------------------------------------------------------------------
+    |
+    | Le stockage en base reste en UTC ; le fuseau métier (Africa/Porto-Novo)
+    | est utilisé pour l'interprétation et l'affichage des heures locales.
+    |
+    */
+    'business_timezone' => env('APP_BUSINESS_TIMEZONE', 'Africa/Porto-Novo'),
+
+    'visit_reminders' => [
+        'stale_queued_minutes' => (int) env('VISIT_REMINDER_STALE_QUEUED_MINUTES', 5),
+        'max_attempts' => (int) env('VISIT_REMINDER_MAX_ATTEMPTS', 3),
+        'require_paid_fee' => (bool) env('VISIT_REMINDER_REQUIRE_PAID_FEE', false),
+    ],
 ];
 

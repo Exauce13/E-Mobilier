@@ -86,6 +86,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Rappels de visites programmés pour cet utilisateur.
+     */
+    public function visitReminders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(VisitReminder::class, 'user_id');
+    }
+
+    /**
      * Paiements effectués par l'utilisateur.
      */
     public function paiements(): \Illuminate\Database\Eloquent\Relations\HasMany

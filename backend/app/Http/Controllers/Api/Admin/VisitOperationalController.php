@@ -8,8 +8,11 @@ use App\Models\User;
 use App\Models\Visite_client;
 use App\Services\AuditService;
 use App\Services\Notifications\MultiChannelNotificationService;
+use App\Services\VisitReminderService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 
 use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
@@ -30,7 +33,7 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
             new OA\Response(response: 401, description: "Non authentifié"),
         ]
     )]
-    public function planifier(Request $request, int $id, MultiChannelNotificationService $notificationService): JsonResponse
+    public function planifier(Request $request, int $id, MultiChannelNotificationService $notificationService, VisitReminderService $reminderService): JsonResponse
     {
         $user = $request->user();
         $visite = Visite_client::with(['client', 'propriete.zone', 'propriete.media', 'agentAssigne', 'chefDeZone', 'assignedBy', 'zone'])->findOrFail($id);
@@ -53,13 +56,19 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
         ]);
 
         $ancienStatut = $visite->status;
+        $businessTz = (string) config('emobilier.business_timezone', 'Africa/Porto-Novo');
+        $scheduledUtc = Carbon::parse((string) $validated['scheduled_date'], $businessTz)->utc();
 
-        $visite->update([
-            'scheduled_date' => $validated['scheduled_date'],
-            'instructions_itineraire' => $validated['instructions_itineraire'] ?? $visite->instructions_itineraire,
-            'target_agent_id' => $validated['target_agent_id'] ?? $visite->target_agent_id,
-            'status' => 'confirmed',
-        ]);
+        DB::transaction(function () use ($visite, $validated, $scheduledUtc, $reminderService) {
+            $visite->update([
+                'scheduled_date' => $scheduledUtc,
+                'instructions_itineraire' => $validated['instructions_itineraire'] ?? $visite->instructions_itineraire,
+                'target_agent_id' => $validated['target_agent_id'] ?? $visite->target_agent_id,
+                'status' => 'confirmed',
+            ]);
+
+            $reminderService->syncForScheduledVisit($visite, true);
+        });
 
         AuditService::log('visite_planifiee', $visite, [
             'ancien_statut' => $ancienStatut,
@@ -108,7 +117,7 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
             new OA\Response(response: 401, description: "Non authentifié"),
         ]
     )]
-    public function compteRendu(Request $request, int $id): JsonResponse
+    public function compteRendu(Request $request, int $id, VisitReminderService $reminderService): JsonResponse
     {
         $user = $request->user();
         $visite = Visite_client::with('propriete')->findOrFail($id);
@@ -130,10 +139,14 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
 
         $ancienStatut = $visite->status;
 
-        $visite->update([
-            'compte_rendu' => $validated['compte_rendu'],
-            'status' => 'completed',
-        ]);
+        DB::transaction(function () use ($visite, $validated, $reminderService) {
+            $visite->update([
+                'compte_rendu' => $validated['compte_rendu'],
+                'status' => 'completed',
+            ]);
+
+            $reminderService->cancelPendingReminders($visite, 'visit_completed');
+        });
 
         AuditService::log('visite_compte_rendu_saisi', $visite, [
             'ancien_statut' => $ancienStatut,
@@ -166,7 +179,7 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
             new OA\Response(response: 401, description: "Non authentifié"),
         ]
     )]
-    public function cloturer(Request $request, int $id): JsonResponse
+    public function cloturer(Request $request, int $id, VisitReminderService $reminderService): JsonResponse
     {
         $user = $request->user();
         $visite = Visite_client::with('propriete')->findOrFail($id);
@@ -204,10 +217,17 @@ use OpenApi\Attributes as OA;class VisitOperationalController extends Controller
             ], 422);
         }
 
-        $visite->update([
-            'issue_cloture' => $validated['issue'],
-            'status' => $nouveauStatut,
-        ]);
+        DB::transaction(function () use ($visite, $validated, $nouveauStatut, $reminderService) {
+            $visite->update([
+                'issue_cloture' => $validated['issue'],
+                'status' => $nouveauStatut,
+            ]);
+
+            $reminderService->cancelPendingReminders(
+                $visite,
+                $nouveauStatut === 'cancelled' ? 'visit_cancelled' : 'visit_completed'
+            );
+        });
 
         AuditService::log('visite_cloturee', $visite, [
             'ancien_statut' => $ancienStatut,

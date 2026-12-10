@@ -10,7 +10,9 @@ use App\Models\User;
 use App\Models\Visite_client;
 use App\Models\Zone;
 use App\Services\AuditService;
+use App\Services\VisitReminderService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -300,7 +302,7 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
             new OA\Response(response: 401, description: "Non authentifié"),
         ]
     )]
-    public function updateStatut(Request $request, int $id): JsonResponse
+    public function updateStatut(Request $request, int $id, VisitReminderService $reminderService): JsonResponse
     {
         $user = $request->user();
         $visite = Visite_client::with('propriete')->findOrFail($id);
@@ -351,7 +353,15 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
             ], 422);
         }
 
-        $visite->update(['status' => $normalise]);
+        DB::transaction(function () use ($visite, $normalise, $reminderService) {
+            $visite->update(['status' => $normalise]);
+
+            if ($normalise === 'confirmed') {
+                $reminderService->syncForScheduledVisit($visite, false);
+            } else {
+                $reminderService->cancelPendingReminders($visite, 'status_' . $normalise);
+            }
+        });
 
         AuditService::log('modification_statut_visite', $visite, [
             'ancien_statut' => $ancienStatut,
@@ -386,7 +396,7 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
             new OA\Response(response: 401, description: "Non authentifié"),
         ]
     )]
-    public function assignerZone(Request $request, int $id): JsonResponse
+    public function assignerZone(Request $request, int $id, VisitReminderService $reminderService): JsonResponse
     {
         $actor = $request->user();
         $visite = Visite_client::with(['propriete', 'chefDeZone', 'zone'])->findOrFail($id);
@@ -477,6 +487,7 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
             $ancienAgentId,
             $isReassignment,
             $shouldNotifyChef,
+            $reminderService,
             &$notificationSent
         ) {
             $updatePayload = [
@@ -491,6 +502,10 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
             }
 
             $visite->update($updatePayload);
+
+            if ($ancienChefZoneId !== (int) $chefZone->id) {
+                $reminderService->syncForAssignmentChange($visite);
+            }
 
             AuditService::log(
                 $isReassignment ? 'reaffectation_chef_zone_visite' : 'assignation_zone_visite',
@@ -591,7 +606,7 @@ use OpenApi\Attributes as OA;class VisiteAdminController extends Controller
         ]);
     }
 
-    protected function computeStats($scopedQuery): array
+    protected function computeStats(Builder $scopedQuery): array
     {
         $counts = $scopedQuery->select('status', DB::raw('COUNT(*) as total'))
             ->groupBy('status')

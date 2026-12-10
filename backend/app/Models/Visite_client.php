@@ -44,10 +44,12 @@ class Visite_client extends Model
         'property_id',
         'zone_id',
         'chef_zone_id',
+        'assignment_version',
         'assigned_by_id',
         'assigned_at',
         'target_agent_id',
         'scheduled_date',
+        'schedule_version',
         'status',
         'is_fee_paid',
         'instructions_itineraire',
@@ -99,6 +101,8 @@ class Visite_client extends Model
         return [
             'scheduled_date' => 'datetime',
             'assigned_at' => 'datetime',
+            'schedule_version' => 'integer',
+            'assignment_version' => 'integer',
             'is_fee_paid' => 'boolean',
             'is_escalade_haute' => 'boolean',
             'offre_montant' => 'decimal:2',
@@ -209,5 +213,24 @@ class Visite_client extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'target_agent_id');
+    }
+
+    /**
+     * Rappels automatiques associés à cette visite.
+     */
+    public function reminders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(VisitReminder::class, 'visit_id');
+    }
+
+    /**
+     * Rappels encore actifs (en attente ou en file) pour cette visite.
+     */
+    public function activeReminders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->reminders()->whereIn('status', [
+            VisitReminder::STATUS_PENDING,
+            VisitReminder::STATUS_QUEUED,
+        ]);
     }
 }

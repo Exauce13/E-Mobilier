@@ -12,6 +12,7 @@ use App\Models\Visite_client;
 use App\Services\KkiapayService;
 use App\Services\PlatformSettingsService;
 use App\Services\PushNotificationService;
+use App\Services\VisitReminderService;
 use Exception;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -26,7 +27,8 @@ use OpenApi\Attributes as OA;class VisitController extends Controller
     public function __construct(
         protected KkiapayService $kkiapayService,
         protected PushNotificationService $pushNotificationService,
-        protected PlatformSettingsService $settings
+        protected PlatformSettingsService $settings,
+        protected VisitReminderService $reminderService
     ) {
     }
 
@@ -494,7 +496,10 @@ use OpenApi\Attributes as OA;class VisitController extends Controller
             ], 422);
         }
 
-        $visite->update(['status' => 'cancelled']);
+        DB::transaction(function () use ($visite) {
+            $visite->update(['status' => 'cancelled']);
+            $this->reminderService->cancelPendingReminders($visite, 'client_cancelled');
+        });
 
         return response()->json([
             'success' => true,

@@ -15,6 +15,7 @@ class NotificationInterne extends Model
     protected $fillable = [
         'user_id',
         'type',
+        'idempotency_key',
         'titre',
         'message',
         'data',
